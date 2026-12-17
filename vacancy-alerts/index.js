@@ -52,7 +52,8 @@ const count = (fn) => { try { return fn(); } catch (e) { console.error('Vacancy 
 function adminLocals(req, res, next) {
   res.locals.va = {
     waiting: () => count(store.waiting),
-    toContact: () => count(() => store.contactQueue({ emailReady: notify.emailReady() }).length),
+    // People staff need to act on: a room has come up they cannot be emailed about, or they are about to drop off the list unreminded
+    toContact: () => count(() => new Set([...store.contactQueue({ emailReady: notify.emailReady() }).map((q) => q.alert.id), ...store.endingSoon().filter((a) => !a.reminded_at).map((a) => a.id)]).size),
   };
   if (req.session && req.session.uid) store.seenUrl(`${req.protocol}://${req.get('host')}`);
   next();

@@ -83,17 +83,112 @@ test('email not set up leaves people on the contact list', async () => {
   assert.deepEqual(store.contactQueue({ now: at(12 * MIN), emailReady: false }).map((x) => x.alert.id), [a.id]);
 });
 
-test('a failed send is marked and not retried', async () => {
+test('a failed send is tried twice more, then the person goes on the contact list', async () => {
   const a = signUp(); h.addRoom();
   h.mailResult = { ok: false, reason: 'mailbox unavailable' };
-  const r = await tickAfterGrace();
-  assert.equal(r.failed, 1);
-  const sentSoFar = to('sam@example.org').length;
-  await notify.tick({ now: at(20 * MIN), base: BASE, emailReady: true });
-  assert.equal(to('sam@example.org').length, sentSoFar, 'not retried');
-  const q = store.contactQueue({ now: at(21 * MIN), emailReady: true });
+  const tick = (min) => notify.tick({ now: at(min * MIN), base: BASE, emailReady: true });
+  const tries = () => to('sam@example.org').length;
+  await tick(0);
+  assert.equal((await tick(11)).failed, 1);
+  assert.equal(tries(), 1);
+  assert.deepEqual(store.contactQueue({ now: at(12 * MIN), emailReady: true }), [], 'not given up on yet');
+  await tick(12); assert.equal(tries(), 1, 'not again straight away');
+  await tick(22); assert.equal(tries(), 2, 'again ten minutes later');
+  await tick(60); assert.equal(tries(), 2);
+  await tick(83); assert.equal(tries(), 3, 'and once more an hour after that');
+  await tick(300); assert.equal(tries(), 3, 'then no more');
+  const q = store.contactQueue({ now: at(301 * MIN), emailReady: true });
   assert.deepEqual(q.map((x) => x.alert.id), [a.id]);
   assert.equal(q[0].failed, true);
+});
+
+test('alerts still go out once the mail server is working again', async () => {
+  signUp(); h.addRoom();
+  h.mailResult = { ok: false, reason: 'Invalid login: 535 wrong password' };
+  await tickAfterGrace();
+  assert.match(store.mailProblem().reason, /Invalid login/);
+  h.mailResult = { ok: true };
+  const r = await notify.tick({ now: at(22 * MIN), base: BASE, emailReady: true });
+  assert.equal(r.emailed, 1);
+  assert.equal(store.mailProblem(), null);
+  assert.deepEqual(store.contactQueue({ now: at(23 * MIN), emailReady: true }), []);
+  assert.equal(to(OFFICE).length, 1, 'one summary, once the email got through');
+  assert.match(to(OFFICE)[0].html, /1 person was emailed/);
+});
+
+test('while the mail server is failing only one send is tried each minute', async () => {
+  signUp(); signUp({ email: 'b@example.org' }); signUp({ email: 'c@example.org' }); h.addRoom();
+  h.mailResult = { ok: false, reason: 'connect ECONNREFUSED' };
+  await tickAfterGrace();
+  assert.equal(h.outbox.filter((m) => m.to !== OFFICE).length, 1);
+});
+
+test('after a failed send the job leaves the mail server alone for a few minutes', async () => {
+  signUp(); signUp({ email: 'b@example.org' }); h.addRoom();
+  h.mailResult = { ok: false, reason: 'connect ECONNREFUSED' };
+  const tick = (min) => notify.tick({ now: at(min * MIN), base: BASE, emailReady: true });
+  const tries = () => h.outbox.filter((m) => m.to !== OFFICE).length;
+  await tickAfterGrace();
+  for (const min of [12, 13, 15]) await tick(min);
+  assert.equal(tries(), 1, 'nothing more for five minutes');
+  await tick(16); assert.equal(tries(), 2);
+  for (const min of [17, 25, 30]) await tick(min);
+  assert.equal(tries(), 2, 'a longer wait after the second failure in a row');
+  await tick(31); assert.equal(tries(), 3);
+});
+
+test('when emails keep failing, everyone waiting to hear about a room goes on the contact list', async () => {
+  const ids = [signUp(), signUp({ email: 'b@example.org' }), signUp({ email: 'c@example.org' })].map((a) => a.id).sort();
+  h.addRoom();
+  h.mailResult = { ok: false, reason: 'Invalid login: 535 wrong password' };
+  await tickAfterGrace();
+  assert.deepEqual(store.contactQueue({ now: at(12 * MIN), emailReady: true }), [], 'one failure is not the mail server being down');
+  await notify.tick({ now: at(16 * MIN), base: BASE, emailReady: true });
+  assert.deepEqual(store.contactQueue({ now: at(17 * MIN), emailReady: true }).map((x) => x.alert.id).sort(), ids);
+  h.mailResult = { ok: true };
+  const r = await notify.tick({ now: at(31 * MIN), base: BASE, emailReady: true });
+  assert.equal(r.emailed, 3);
+  assert.deepEqual(store.contactQueue({ now: at(32 * MIN), emailReady: true }), []);
+});
+
+test('the office summary waits until a failed email has been retried, then says who still needs a call', async () => {
+  const a = signUp(); signUp({ email: 'b@example.org' }); h.addRoom({ ref: 'SH-777' });
+  const record = h.mail.send;
+  h.mail.send = async (m) => { h.outbox.push(m); return m.to === 'sam@example.org' ? { ok: false, reason: 'mailbox unavailable' } : { ok: true }; };
+  try {
+    for (const min of [0, 11, 16, 22, 30, 83]) await notify.tick({ now: at(min * MIN), base: BASE, emailReady: true });
+    assert.equal(to('b@example.org').length, 1);
+    assert.equal(to(OFFICE).length, 0, 'not while an email is still being retried');
+    await notify.tick({ now: at(150 * MIN), base: BASE, emailReady: true });
+    const office = to(OFFICE);
+    assert.equal(office.length, 1);
+    assert.match(office[0].html, /1 person was emailed/);
+    assert.match(office[0].html, /Sam Taylor[\s\S]*their email failed/);
+    assert.ok(a);
+  } finally { h.mail.send = record; }
+});
+
+test('someone who signed up twice gets one email about a room', async () => {
+  const first = signUp(); const second = signUp({ name: 'Sam T' });
+  assert.notEqual(first.id, second.id);
+  const room = h.addRoom();
+  const r = await tickAfterGrace();
+  assert.equal(to('sam@example.org').length, 1);
+  assert.equal(r.emailed, 1);
+  assert.equal(store.pending(second, [room], { now: at(12 * MIN) }).length, 0);
+  await notify.tick({ now: at(12 * MIN), base: BASE, emailReady: true });
+  assert.equal(to('sam@example.org').length, 1);
+});
+
+test('the job carries on if someone is removed while their email is sending', async () => {
+  const a = signUp(); signUp({ email: 'b@example.org' }); h.addRoom();
+  const record = h.mail.send;
+  h.mail.send = async (m) => { if (m.to === 'sam@example.org') store.remove(a.id); return record(m); };
+  try {
+    const r = await tickAfterGrace();
+    assert.equal(to('b@example.org').length, 1);
+    assert.equal(r.emailed, 1);
+  } finally { h.mail.send = record; }
 });
 
 test('rooms open at sign up are shown straight away and not emailed later', async () => {
@@ -187,4 +282,50 @@ test('names and room details are escaped in emails', async () => {
     assert.doesNotMatch(m.subject, /[\r\n]/);
   }
   assert.ok(h.outbox.some((m) => m.html.includes('&lt;script&gt;')));
+});
+
+test('a reminder that fails is tried once a day, three times at most', async () => {
+  const a = signUp({}, { now: T0 });
+  const end = new Date(a.expires_at).getTime();
+  h.mailResult = { ok: false, reason: 'mailbox unavailable' };
+  const tick = (ms) => notify.tick({ now: new Date(end - 13 * DAY + ms), base: BASE, emailReady: true });
+  const tries = () => to('sam@example.org').length;
+  await tick(0); assert.equal(tries(), 1);
+  await tick(MIN); await tick(2 * MIN); assert.equal(tries(), 1, 'not every minute');
+  await tick(DAY + MIN); assert.equal(tries(), 2);
+  await tick(2 * DAY + 2 * MIN); assert.equal(tries(), 3);
+  await tick(3 * DAY + 3 * MIN); await tick(4 * DAY); assert.equal(tries(), 3, 'then no more');
+});
+
+test('the office is told once about people who are about to drop off the list and cannot be emailed', async () => {
+  const a = signUp({ name: 'Priya Shah', email: '', phone: '07700 900456' }, { now: T0 });
+  const b = signUp({ name: 'Has Email', email: 'has@example.org' }, { now: T0 });
+  const end = new Date(a.expires_at).getTime();
+  await notify.tick({ now: new Date(end - 20 * DAY), base: BASE, emailReady: true });
+  assert.equal(to(OFFICE).length, 0);
+  await notify.tick({ now: new Date(end - 13 * DAY), base: BASE, emailReady: true });
+  const office = to(OFFICE);
+  assert.equal(office.length, 1);
+  assert.match(office[0].subject, /about to come off/);
+  assert.ok(office[0].html.includes('Priya Shah'));
+  assert.ok(office[0].html.includes('07700 900456'));
+  assert.ok(!office[0].html.includes('Has Email'), 'people who were emailed their own reminder are not listed');
+  assert.equal(to('has@example.org').length, 1);
+  await notify.tick({ now: new Date(end - 12 * DAY), base: BASE, emailReady: true });
+  assert.equal(to(OFFICE).length, 1, 'only once');
+  assert.ok(b);
+});
+
+test('the office is told when someone\'s reminder email keeps failing', async () => {
+  const a = signUp({}, { now: T0 });
+  const end = new Date(a.expires_at).getTime();
+  const record = h.mail.send;
+  h.mail.send = async (m) => { h.outbox.push(m); return m.to === 'sam@example.org' ? { ok: false, reason: 'mailbox unavailable' } : { ok: true }; };
+  try {
+    for (const d of [0, 1, 2]) await notify.tick({ now: new Date(end - 13 * DAY + d * DAY + d * MIN), base: BASE, emailReady: true });
+    assert.equal(to(OFFICE).length, 0);
+    await notify.tick({ now: new Date(end - 10 * DAY + 5 * MIN), base: BASE, emailReady: true });
+    assert.equal(to(OFFICE).length, 1);
+    assert.ok(to(OFFICE)[0].html.includes('Sam Taylor'));
+  } finally { h.mail.send = record; }
 });

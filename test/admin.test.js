@@ -195,3 +195,57 @@ test('opening admin records the website address, but only for logged in staff', 
   await page('/admin');
   assert.match(store.baseUrl(), /^http:\/\/127\.0\.0\.1:\d+$/);
 });
+
+test('adding someone by hand names the rooms that are open for them right now', async () => {
+  openRoom({ ref: 'SH-320', area: 'Handsworth' });
+  const add = await post('/admin/alerts', { name: 'Phoned In', phone: '07700 900555', areas: 'any', types: 'any' });
+  const cookie = add.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const res = await h.request('GET', '/admin/alerts', { cookie });
+  assert.match(res.text, /Phoned In is on the list\.[^<]*SH-320/);
+});
+
+test('people about to drop off the list who have not been reminded are shown to staff', async () => {
+  const a = staffAdd({ name: 'Priya Shah' });
+  h.db.prepare('UPDATE alerts SET expires_at = ? WHERE id = ?').run(new Date(Date.now() + 5 * DAY).toISOString(), a.id);
+  const res = await page();
+  assert.ok(res.text.includes('Ending soon'));
+  assert.match(res.text, /Priya Shah[\s\S]*has not been reminded/);
+  const dash = await page('/admin');
+  assert.match(dash.text, /Vacancy alerts<span class="pill">1<\/span>/);
+});
+
+test('the page says when alert emails are failing, and staff can ask for them to be tried again', async () => {
+  h.Settings.set('smtp_host', 'smtp.example.org'); h.Settings.set('smtp_user', 'office@example.org');
+  const room = openRoom();
+  const a = staffAdd({ phone: '', email: 'sam@example.org' });
+  store.markSent(a.id, room.id, 'email_failed');
+  store.setMailProblem('Invalid login: 535 wrong password');
+  const res = await page();
+  assert.ok(res.text.includes('Invalid login: 535 wrong password'));
+  assert.ok(res.text.includes('action="/admin/alerts/retry-email"'));
+  assert.equal(store.contactQueue({ emailReady: true }).length, 1);
+  const again = await post('/admin/alerts/retry-email');
+  assert.equal(again.status, 302);
+  assert.equal(h.db.prepare("SELECT COUNT(*) n FROM alert_sent WHERE channel = 'email_failed'").get().n, 0);
+  assert.deepEqual(store.contactQueue({ emailReady: true }), []);
+  assert.equal(store.pending(a, [room]).length, 1, 'the next run of the job will email them');
+});
+
+test('someone who signed up more than once is pointed out to staff', async () => {
+  const form = { who: 'self', name: 'Sam Taylor', email: 'sam@example.org', benefits: ['PIP'], eligible: true, consent: true };
+  store.save(form); store.save({ ...form, name: 'Sam T' });
+  staffAdd({ name: 'Someone Else', phone: '07700 900999' });
+  const res = await page();
+  assert.equal(res.text.split('Signed up more than once').length - 1, 2);
+});
+
+test('the staff page shows which WhatsApp number the answers go to, and warns when the setting is not a number', async () => {
+  h.Settings.set('alert_whatsapp', '07448 406536');
+  let res = await page();
+  assert.ok(res.text.includes('href="https://wa.me/447448406536"'));
+  assert.ok(!res.text.includes('does not look like a mobile number'));
+  h.Settings.set('alert_whatsapp', 'call the office');
+  res = await page();
+  assert.ok(res.text.includes('does not look like a mobile number'));
+  assert.ok(res.text.includes('href="https://wa.me/447448406536"'));
+});

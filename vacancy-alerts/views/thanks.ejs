@@ -20,7 +20,7 @@
 <section class="section bg-cream">
   <div class="wrap">
     <div class="sec-head"><div data-reveal><span class="eyebrow">Available right now</span><h2 style="margin:0"><%= rooms.length === 1 ? '1 room matches' : rooms.length + ' rooms match' %> what you asked for</h2></div></div>
-    <div class="grid g3"><% rooms.forEach(function(room, i){ %><%- include('../../views/partials/room-card', { room, i, src: 'alert' }) %><% }) %></div>
+    <div class="grid g3"><% rooms.forEach(function(room, i){ %><%- include('../../views/partials/room-card', { room, i, src: 'alert', waRoom: (r) => '/apply?room=' + encodeURIComponent(r.ref || '') + '&a=' + alert.token }) %><% }) %></div>
   </div>
 </section>
 <% } %>

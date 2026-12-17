@@ -67,8 +67,11 @@ I refer or support people), organisation (optional), areas (tick boxes built fro
 the areas on room listings plus any staff add in Settings, with "Any area"), room
 types (with "Any type"), which benefits they receive (Housing Benefit, Universal
 Credit, PIP, ESA, none yet), a tick confirming they understand rooms are only for
-people eligible for Housing Benefit, and a consent tick. Signing up again with the
-same email or mobile updates the existing sign up.
+people eligible for Housing Benefit, and a consent tick. A sign up from the public
+always makes a new entry and never changes or shows an existing one, so knowing
+someone's email or mobile gives no way into their details. Someone who signs up
+twice appears twice on the staff list (marked as such) and gets one email per room.
+Only staff, adding someone by hand, update an entry that is already there.
 
 **After signing up.** A thank you page listing rooms that match right now, and a
 button to answer the questions and message on WhatsApp. A confirmation email if
@@ -102,16 +105,25 @@ footer.
 
 1. A room triggers alerts when it is shown on the website, is not a sample, and its
    public status is Available now or Available soon.
-2. Alerts wait until the room has been in that state for 10 minutes, so staff can
-   undo a mistake.
+2. Alerts wait 10 minutes from when the room last became available or was last
+   saved, whichever is later, so staff can undo a mistake or finish the listing.
 3. One alert per person per vacancy. If a room stops being available for more than
-   12 hours and then comes back, that is a new vacancy.
+   12 hours and then comes back, that is a new vacancy. If it comes back sooner,
+   the 10 minute wait runs again but nobody is told twice.
 4. Rooms already available when someone signs up are shown on the thank you page
    and not emailed.
 5. People with no email, or whose email failed, appear on a "Contact now" list in
-   admin with WhatsApp and call buttons carrying a ready written message.
+   admin with WhatsApp and call buttons carrying a ready written message. A failed
+   email is tried again after 10 minutes and again an hour later before the person
+   is given up on. After any failure the job leaves the mail server alone for a few
+   minutes (5, then 15, then 60). The staff page shows the last error and has a
+   button to try the failed emails again.
 6. Sign ups last 6 months (a setting). An email 14 days before the end offers to
-   keep them on. Unrenewed sign ups are deleted.
+   keep them on. Unrenewed sign ups are deleted. A reminder that fails is tried
+   once a day, three times. Anyone who cannot be reminded is listed under "Ending
+   soon" on the staff page, and the office is emailed about them once.
+6a. Anyone arriving from an alert (the emails, the thank you page, a room page
+   opened from an alert) is sent to the questions page before WhatsApp.
 7. Stopping deletes the sign up. Stop and keep links show a button first, so email
    scanners cannot trigger them.
 8. Days empty for a room counts from its "Available from" date if that has passed,

@@ -63,6 +63,7 @@ function publicRouter({ guard, clean }) {
 
   router.get('/apply', (req, res) => {
     const alert = store.byToken(req.query.a);
+    res.set('Cache-Control', 'no-store'); // the page can hold someone's name and benefits, and is often opened on a shared computer
     const values = alert ? { who: alert.who, name: alert.name, organisation: alert.organisation, benefits: alert.benefits, answers: [] } : { who: 'self', benefits: [], answers: [] };
     res.render(view('apply'), applyData(res, { room: findRoom(req.query.room), alert, values }));
   });
@@ -115,10 +116,15 @@ function adminRouter() {
     const rooms = store.openRooms()
       .map((r) => ({ ...r, days: store.daysEmpty(r, { now }), waiting: people.filter((a) => store.matches(a, r)).length }))
       .sort((a, b) => (b.days === null ? -1 : b.days) - (a.days === null ? -1 : a.days));
+    // Anyone sharing an email address or mobile with another entry has signed up more than once
+    const seen = new Map();
+    for (const a of people) for (const k of [a.email && `e:${a.email}`, a.phone && `p:${a.phone}`]) if (k) seen.set(k, (seen.get(k) || 0) + 1);
+    const twice = new Set(people.filter((a) => seen.get(`e:${a.email}`) > 1 || seen.get(`p:${a.phone}`) > 1).map((a) => a.id));
     res.render(view('admin'), {
       emailReady, people, rooms, stats: store.stats({ now }), queue: store.contactQueue({ now, emailReady }), demand: store.demandByArea(),
       areas: store.areaOptions(), types: store.typeOptions(), BENEFITS: store.BENEFITS, phone: store.displayPhone,
       months: store.months(), soon: new Date(now.getTime() + store.REMIND_DAYS * 24 * 3600 * 1000).toISOString(),
+      twice, unreminded: store.endingSoon({ now }).filter((a) => !a.reminded_at), mailProblem: emailReady ? store.mailProblem() : null, waNumber: applyLib.number(),
     });
   });
 
@@ -133,8 +139,18 @@ function adminRouter() {
     const b = req.body || {};
     const r = store.save({ who: b.who, name: b.name, organisation: b.organisation, email: b.email, phone: b.phone, areas: chosen(b.areas), types: chosen(b.types), benefits: arr(b.benefits), source: 'staff', staff: true });
     if (!r.ok) { flash(req, 'err', r.errors.join(' ')); return back(res); }
+    // Rooms already open are not alerted about later, so staff are told which ones to mention
+    const open = store.openRooms().filter((room) => store.matches(r.alert, room)).map((room) => room.ref || room.title);
     notify.welcome(r.alert, { office: false }).catch((e) => console.error('Vacancy alerts:', e.message));
-    flash(req, 'ok', r.created ? `${r.alert.name} is on the list.` : `${r.alert.name} was already on the list, so their details have been updated.`);
+    flash(req, 'ok', (r.created ? `${r.alert.name} is on the list.` : `${r.alert.name} was already on the list, so their details have been updated.`)
+      + (open.length ? ` ${open.length === 1 ? 'A room that suits them is' : 'Rooms that suit them are'} open right now: ${open.join(', ')}. Tell them yourself, because alerts only go out for rooms that come up from now on.` : ''));
+    back(res);
+  });
+
+  // Staff have fixed the email settings, or an address: email everyone whose alert failed
+  router.post('/retry-email', (req, res) => {
+    store.retryFailed();
+    flash(req, 'ok', 'The emails that failed will be tried again in the next minute or two.');
     back(res);
   });
 

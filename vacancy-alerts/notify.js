@@ -1,6 +1,5 @@
 // Vacancy alerts: the emails, and the once a minute job that sends them.
 const store = require('./store');
-const applyLib = require('./apply');
 const mail = require('../src/mail');
 const { Settings } = require('../src/db');
 const U = require('../src/util');
@@ -84,6 +83,14 @@ function officeSummary(rooms, emailed, queue, base) {
     <p>${btn(`${base}/admin/alerts`, queue.length ? 'Open the contact list' : 'Open vacancy alerts')}</p>`;
   return { subject: oneLine(`Vacancy alerts sent: ${refs}`), html: layout('Vacancy alerts', body) };
 }
+// People in their last two weeks on the list whom nobody could remind by email
+function officeEnding(people, base) {
+  const rows = people.map((a) => `<li><b>${esc(a.name)}</b> ${[a.email, store.displayPhone(a.phone)].filter(Boolean).map(esc).join(' · ')}<br>On the list until ${esc(U.fmtDate(a.expires_at.slice(0, 10)))}. ${a.email ? 'The reminder email to them failed.' : 'They gave no email address, so they have not been reminded.'}</li>`).join('');
+  const body = `<p>${people.length} ${plural(people.length, 'person is', 'people are')} about to come off the vacancy alert list, and we could not remind them by email:</p><ul>${rows}</ul>
+    <p>If they are still looking for a room, press <b>Keep on list</b> next to their name. Otherwise their details are deleted on the date shown.</p>
+    <p>${btn(`${base}/admin/alerts`, 'Open vacancy alerts')}</p>`;
+  return { subject: oneLine(`${people.length} ${plural(people.length, 'person is', 'people are')} about to come off the vacancy alert list`), html: layout('Vacancy alerts', body) };
+}
 const officeInbox = () => (Settings.get('alert_staff_email') === '1' ? String(Settings.get('inbox') || '').trim() : '');
 
 // Called once when someone signs up: rooms already open are shown to them on the spot rather than emailed later.
@@ -106,38 +113,55 @@ async function tick({ now = new Date(), base = store.baseUrl(), emailReady: read
   out.expired = store.purgeExpired({ now });
   if (!base) return out; // links in emails would lead nowhere
 
+  // A send that fails ends this pass, and the job then leaves the mail server alone for a while (store.mailOnHold),
+  // so a wrong password or a server that is down is not hammered once a minute
+  let canSend = ready && !store.mailOnHold({ now });
+  const send = async (msg) => {
+    const r = await mail.send(msg);
+    if (r && r.ok) { store.clearMailProblem(); return true; }
+    store.setMailProblem(r && r.reason, { now }); canSend = false;
+    return false;
+  };
+
   const rooms = store.readyRooms({ now });
-  const emailedRooms = []; // one entry per person emailed: the ids of the rooms they were told about
-  if (ready && rooms.length) {
-    for (const alert of store.list()) {
+  if (rooms.length) {
+    for (const alert of store.list().reverse()) { // oldest sign up first
+      if (!canSend) break;
       if (!alert.email) continue;
-      const todo = store.pending(alert, rooms);
+      const todo = [];
+      for (const room of store.pending(alert, rooms, { now })) {
+        // Someone on the list twice with one email address gets one email about a room
+        if (store.alreadyEmailed(alert, room.id)) store.markSent(alert.id, room.id, 'email', { now }); else todo.push(room);
+      }
       if (!todo.length) continue;
-      const r = await mail.send({ to: alert.email, ...alertEmail(alert, todo, base) });
-      const ok = !!(r && r.ok);
-      for (const room of todo) store.markSent(alert.id, room.id, ok ? 'email' : 'email_failed', { now });
-      if (ok) { out.emailed++; emailedRooms.push(todo.map((room) => room.id)); } else out.failed++;
+      const ok = await send({ to: alert.email, ...alertEmail(alert, todo, base) });
+      if (!store.get(alert.id)) continue; // they stopped their alerts, or staff removed them, while it was sending
+      for (const room of todo) { if (ok) store.markSent(alert.id, room.id, 'email', { now }); else store.markFailed(alert.id, room.id, { now }); }
+      if (ok) out.emailed++; else out.failed++;
     }
   }
 
-  if (ready) {
-    for (const alert of store.dueReminders({ now })) {
-      const r = await mail.send({ to: alert.email, ...reminderEmail(alert, base) });
-      if (r && r.ok) { store.markReminded(alert.id, { now }); out.reminded++; }
-    }
+  for (const alert of canSend ? store.dueReminders({ now }) : []) {
+    if (!canSend) break;
+    if (await send({ to: alert.email, ...reminderEmail(alert, base) })) { store.markReminded(alert.id, { now }); out.reminded++; } else store.markRemindFailed(alert.id, { now });
   }
 
-  // Tell the office once per vacancy who was emailed and who still needs a WhatsApp or a call
+  const inbox = officeInbox();
+  // Tell the office once about people who are about to drop off the list and could not be reminded
+  const ending = canSend && inbox ? store.officeDue({ now }) : [];
+  if (ending.length && await send({ to: inbox, ...officeEnding(ending, base) })) store.markOfficeTold(ending.map((a) => a.id), { now });
+
+  // Tell the office once per vacancy who was emailed and who still needs a WhatsApp or a call.
+  // It waits while email is failing or a failed email is still to be retried, so it can say how things ended.
   const since = store.openSince();
   let told = {}; try { told = JSON.parse(Settings.get('alerts_summarised') || '{}') || {}; } catch (e) {}
   const fresh = rooms.filter((r) => told[r.id] !== since.get(r.id));
-  if (fresh.length) {
+  if (fresh.length && !(ready && (!canSend || store.retrying(fresh)))) {
     const ids = new Set(fresh.map((r) => r.id));
     const queue = store.contactQueue({ now, emailReady: ready }).map((q) => ({ ...q, rooms: q.rooms.filter((r) => ids.has(r.id)) })).filter((q) => q.rooms.length);
-    const emailed = emailedRooms.filter((roomIds) => roomIds.some((id) => ids.has(id))).length;
-    const inbox = officeInbox();
+    const emailed = store.emailedCount([...ids]);
     let done = true;
-    if (inbox && (queue.length || emailed)) { const r = await mail.send({ to: inbox, ...officeSummary(fresh, emailed, queue, base) }); done = !!(r && r.ok); }
+    if (inbox && (queue.length || emailed)) done = ready ? await send({ to: inbox, ...officeSummary(fresh, emailed, queue, base) }) : false;
     if (done) {
       const keep = {}; for (const r of rooms) keep[r.id] = ids.has(r.id) ? since.get(r.id) : told[r.id];
       Settings.set('alerts_summarised', JSON.stringify(keep));

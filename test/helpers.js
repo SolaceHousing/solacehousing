@@ -60,8 +60,12 @@ function boot() {
 
   h.addRoom = (data = {}, { published = true } = {}) => {
     const ref = data.ref || `SH-${++refCount}`;
-    return Items.create('rooms', { title: `Room ${ref}`, ref, status: 'Available now', property: 'Test House', area: 'Handsworth', room_type: 'Double room', available_from: '', summary: 'A test room.', ...data }, { slug: ref.toLowerCase(), published });
+    const room = Items.create('rooms', { title: `Room ${ref}`, ref, status: 'Available now', property: 'Test House', area: 'Handsworth', room_type: 'Double room', available_from: '', summary: 'A test room.', ...data }, { slug: ref.toLowerCase(), published });
+    h.editedAt(room.id, new Date(Date.now() - HOUR)); // as if last saved an hour ago; tests of the wait after an edit set their own time
+    return room;
   };
+  // Sets when a room was last saved, in the form the site stores it (UTC, "YYYY-MM-DD HH:MM:SS")
+  h.editedAt = (id, when) => db.prepare('UPDATE items SET updated_at = ? WHERE id = ?').run(new Date(when).toISOString().slice(0, 19).replace('T', ' '), id);
 
   // Clears everything a test may have created, so tests in one file do not affect each other
   h.reset = () => {
@@ -69,7 +73,7 @@ function boot() {
       if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)) db.prepare(`DELETE FROM ${t}`).run();
     }
     db.prepare("DELETE FROM items WHERE collection = 'rooms'").run();
-    for (const k of ['alert_areas', 'alert_questions', 'site_url', 'alerts_seen_url', 'alerts_summarised', 'smtp_host', 'smtp_user']) db.prepare('DELETE FROM settings WHERE key = ?').run(k);
+    for (const k of ['alert_areas', 'alert_questions', 'site_url', 'alerts_seen_url', 'alerts_summarised', 'alerts_mail_error', 'smtp_host', 'smtp_user']) db.prepare('DELETE FROM settings WHERE key = ?').run(k);
     Settings.set('alert_months', '6'); Settings.set('alert_staff_email', '1'); Settings.set('alert_whatsapp', '447448406536');
     Settings.set('inbox', 'office@example.org');
     outbox.length = 0; h.mailResult = { ok: true };

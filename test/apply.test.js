@@ -76,3 +76,12 @@ test('contactUrl gives staff a ready written message to the person', () => {
   assert.match(text, /Handsworth/);
   assert.ok(text.includes(`https://solace.example.org/apply?room=SH-201&a=${alert.token}`));
 });
+
+test('the WhatsApp number works however staff type it', () => {
+  for (const typed of ['07448 406536', '0044 7448 406536', '+44 (0)7448 406536', '+44 7448 406536', '447448406536']) {
+    h.Settings.set('alert_whatsapp', typed);
+    assert.ok(h.applyLib.waUrl('hello').startsWith('https://wa.me/447448406536?text='), typed);
+  }
+  h.Settings.set('alert_whatsapp', 'call the office');
+  assert.ok(h.applyLib.waUrl('hello').startsWith('https://wa.me/447448406536?text='), 'falls back to the default number');
+});

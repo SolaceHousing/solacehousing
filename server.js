@@ -178,7 +178,7 @@
   // Admin: menu link (with a count of people to contact), dashboard tile and a Help guide entry
   after('views/admin/_head.ejs', `<%- nl('/admin/enquiries', 'WhatsApp enquiries', 'whatsapp') %>`, `\n  <% const vaToContact = locals.va ? va.toContact() : 0; %><%- nl('/admin/alerts', 'Vacancy alerts', 'clock', vaToContact ? '<span class="pill">' + vaToContact + '</span>' : '') %>`);
   after('views/admin/dashboard.ejs', `<a class="stat" href="/admin/enquiries"><b><%= stats.clicks %></b><span>WhatsApp enquiries (30 days)</span></a>`, `\n  <a class="stat" href="/admin/alerts"><b><%= locals.va ? va.waiting() : 0 %></b><span>people waiting for a room</span></a>`);
-  before('views/admin/help.ejs', `<div class="card"><h2>Advertise a room on Facebook</h2>`, `<div class="card"><h2>Vacancy alerts</h2><p>People can ask on the website to be told when a room comes up. When you change a room to <b>Available now</b> or <b>Available soon</b>, everyone on the list who wants that area is emailed about ten minutes later. Anyone who can't be emailed is listed under <b>Contact now</b> in <a href="/admin/alerts">Vacancy alerts</a>, with a WhatsApp button that writes the message for you. Before anyone messages you about a room they must answer your questions, and their answers arrive in the WhatsApp message. Change the questions and the WhatsApp number in <a href="/admin/settings">Settings</a>.</p></div>\n`);
+  before('views/admin/help.ejs', `<div class="card"><h2>Advertise a room on Facebook</h2>`, `<div class="card"><h2>Vacancy alerts</h2><p>People can ask on the website to be told when a room comes up. When you change a room to <b>Available now</b> or <b>Available soon</b>, everyone on the list who wants that area is emailed about ten minutes later. Anyone who can't be emailed is listed under <b>Contact now</b> in <a href="/admin/alerts">Vacancy alerts</a>, with a WhatsApp button that writes the message for you. Everyone who comes through a vacancy alert must answer your questions before they can message you, and their answers arrive in the WhatsApp message. The green WhatsApp buttons on the rest of the website still open a chat with your main number without the questions. Change the questions and the vacancy alerts WhatsApp number in <a href="/admin/settings">Settings</a>.</p></div>\n`);
   console.log('Update 9 applied.');
 })();
 const express = require('express');
@@ -359,6 +359,8 @@ app.get('/wa', (req, res) => {
   if (req.query.room && db.prepare("SELECT 1 FROM items WHERE id = ? AND collection = 'rooms'").get(Number(req.query.room))) room = Items.get(Number(req.query.room));
   if (room) text = String(s.wa_room_message || '').replace(/\{ref\}/g, room.ref || '').replace(/\{title\}/g, room.title || '').replace(/\{area\}/g, room.area || '');
   let src = clean(req.query.src, 40);
+  // Anyone who came from a vacancy alert answers the questions before they message (the questions page records the click)
+  if (room && src === 'alert') return res.redirect(`/apply?room=${encodeURIComponent(room.ref || '')}`);
   if (!src) { const ref = req.get('referer') || ''; src = /facebook|fb\./i.test(ref) ? 'facebook' : 'website'; }
   db.prepare('INSERT INTO clicks (room_id, ref, source, page) VALUES (?,?,?,?)').run(room ? room.id : null, room ? room.ref : null, src, clean(req.query.page || '', 120));
   res.redirect(U.waLink(s.whatsapp, text));

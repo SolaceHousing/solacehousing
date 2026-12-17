@@ -2,6 +2,7 @@
 // Answers are only ever put into the WhatsApp message. Nothing here writes them to the database.
 const { Settings } = require('../src/db');
 const U = require('../src/util');
+const { normPhone } = require('./store');
 
 const DEFAULT_QUESTIONS = [
   'What is your current situation?',
@@ -41,7 +42,14 @@ function buildMessage({ name, who, organisation, benefits = [], room, answers = 
   return text;
 }
 
-const waUrl = (text) => U.waLink(Settings.get('alert_whatsapp') || DEFAULT_NUMBER, text);
+// The number the answers go to. Staff can type it any way they like (07..., +44..., 0044...).
+// fallback is true when the setting holds something that is not a phone number, so the default number is being used.
+function number() {
+  const typed = String(Settings.get('alert_whatsapp') || '').trim();
+  const digits = normPhone(typed);
+  return { digits: digits || DEFAULT_NUMBER, fallback: !!typed && !digits };
+}
+const waUrl = (text) => U.waLink(number().digits, text);
 
 // A WhatsApp link from staff to someone on the list, with the message already written
 function contactUrl(alert, rooms, base) {
@@ -53,4 +61,4 @@ function contactUrl(alert, rooms, base) {
   return U.waLink(alert.phone, text);
 }
 
-module.exports = { DEFAULT_QUESTIONS, DEFAULT_NUMBER, ANSWER_MAX, questions, buildMessage, waUrl, contactUrl };
+module.exports = { DEFAULT_QUESTIONS, DEFAULT_NUMBER, ANSWER_MAX, questions, buildMessage, number, waUrl, contactUrl };

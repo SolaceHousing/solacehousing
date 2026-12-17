@@ -6,7 +6,7 @@
     <div class="notice info" data-reveal><svg><use href="#i-shield"/></svg><div><h4>Who our rooms are for</h4><p><%- cms('alerts.eligibility') %></p></div></div>
     <div class="form-card" id="form" data-reveal>
       <% if (errors.length) { %><div class="notice danger" role="alert" id="va-errors" tabindex="-1"><svg><use href="#i-alert"/></svg><div><h4>Nearly there</h4><ul class="va-errors"><% errors.forEach(function(e){ %><li><%= e %></li><% }) %></ul></div></div><script>(function(){var e=document.getElementById("va-errors");if(e){e.scrollIntoView({block:"center"});e.focus({preventScroll:true});}})()</script><% } %>
-      <form method="post" action="/apply" class="fgrid va-form">
+      <form method="post" action="/apply" class="fgrid va-form" autocomplete="off">
         <label class="hp">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>
         <input type="hidden" name="room" value="<%= room ? room.ref : '' %>"><input type="hidden" name="a" value="<%= token %>">
         <fieldset class="va-group full"><legend>Who are these answers about? <em>*</em></legend>
@@ -15,8 +15,8 @@
             <label class="va-opt"><input type="radio" name="who" value="referrer" <%= values.who === 'referrer' ? 'checked' : '' %>><span>Someone I refer or support</span></label>
           </div>
         </fieldset>
-        <div class="field"><label for="ap_name">Your name <em>*</em></label><input id="ap_name" name="name" required autocomplete="name" value="<%= values.name || '' %>"></div>
-        <div class="field"><label for="ap_org">Organisation</label><input id="ap_org" name="organisation" autocomplete="organization" value="<%= values.organisation || '' %>"><div class="hint">Only if you refer or support people.</div></div>
+        <div class="field"><label for="ap_name">Your name <em>*</em></label><input id="ap_name" name="name" required autocomplete="off" value="<%= values.name || '' %>"></div>
+        <div class="field"><label for="ap_org">Organisation</label><input id="ap_org" name="organisation" autocomplete="off" value="<%= values.organisation || '' %>"><div class="hint">Only if you refer or support people.</div></div>
         <fieldset class="va-group full"><legend>Which of these does the person who needs the room receive? <em>*</em></legend>
           <div class="va-opts">
             <% BENEFITS.forEach(function(x){ %><label class="va-opt"><input type="checkbox" name="benefits" value="<%= x %>" <%= (values.benefits || []).includes(x) ? 'checked' : '' %>><span><%= x %></span></label><% }) %>

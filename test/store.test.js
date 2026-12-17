@@ -40,14 +40,35 @@ test('staff can add someone by hand without the public tick boxes', () => {
   assert.equal(r.alert.phone, '447700900123');
 });
 
-test('save twice with the same email updates the sign up', () => {
+test('a second public sign up with the same email never touches or reveals the first', () => {
   h.addRoom({ area: 'Handsworth' }); h.addRoom({ area: 'Lozells' });
-  const a = signUp({ areas: ['Handsworth'] });
-  const r = store.save(person({ email: 'SAM@Example.org', areas: ['Lozells'], name: 'Sam T' }));
+  const a = signUp({ phone: '07700 900123', areas: ['Handsworth'], benefits: ['PIP'] });
+  const r = store.save(person({ email: 'SAM@Example.org', name: 'A Stranger', areas: ['Lozells'], benefits: ['Housing Benefit'] }));
+  assert.equal(r.ok, true);
+  assert.equal(r.created, true);
+  assert.notEqual(r.alert.id, a.id);
+  assert.notEqual(r.alert.token, a.token);
+  assert.deepEqual(store.get(a.id), a, 'the first sign up is exactly as it was');
+  assert.equal(store.list().length, 2);
+});
+
+test('a public sign up with someone else\'s mobile cannot replace their email', () => {
+  const a = signUp({ phone: '07700 900123' });
+  const r = store.save(person({ email: 'stranger@example.org', phone: '07700 900123' }));
+  assert.notEqual(r.alert.id, a.id);
+  assert.notEqual(r.alert.token, a.token);
+  assert.equal(store.get(a.id).email, 'sam@example.org');
+});
+
+test('staff adding someone already on the list updates them and keeps what was not retyped', () => {
+  const a = signUp({ phone: '07700 900123', benefits: ['PIP'], organisation: '' });
+  const r = store.save({ name: 'Sam Taylor', phone: '07700 900123', staff: true });
   assert.equal(r.created, false);
   assert.equal(store.list().length, 1);
-  assert.deepEqual(store.get(a.id).areas, ['Lozells']);
-  assert.equal(store.get(a.id).token, a.token);
+  const after = store.get(a.id);
+  assert.equal(after.email, 'sam@example.org');
+  assert.deepEqual(after.benefits, ['PIP']);
+  assert.equal(after.token, a.token);
 });
 
 test('a sign up keeps only areas and room types the site offers', () => {
@@ -110,8 +131,27 @@ test('a room that comes back after 1 hour is the same vacancy', () => {
   store.trackRooms({ now: at(HOUR) });
   h.Items.patch(room.id, { status: 'Available now' });
   store.trackRooms({ now: at(2 * HOUR) });
-  assert.equal(store.pending(a, store.openRooms()).length, 0);
-  assert.equal(store.readyRooms({ now: at(2 * HOUR) }).length, 1);
+  assert.equal(store.pending(a, store.openRooms()).length, 0, 'people already told are not told again');
+  assert.equal(store.readyRooms({ now: at(2 * HOUR + 9 * MIN) }).length, 0, 'but the ten minute wait starts again, in case it was a slip');
+  assert.equal(store.readyRooms({ now: at(2 * HOUR + 10 * MIN) }).length, 1);
+});
+
+test('saving a room again restarts the ten minute wait', () => {
+  const room = h.addRoom();
+  store.trackRooms({ now: T0 });
+  h.editedAt(room.id, at(8 * MIN)); // staff are still editing the listing
+  assert.equal(store.readyRooms({ now: at(11 * MIN) }).length, 0);
+  assert.equal(store.readyRooms({ now: at(18 * MIN) }).length, 1);
+});
+
+test('keeping someone on the list clears their reminder history', () => {
+  const a = signUp();
+  store.markRemindFailed(a.id, { now: T0 }); store.markReminded(a.id, { now: T0 }); store.markOfficeTold([a.id], { now: T0 });
+  const kept = store.renew(a.id, { now: T0 });
+  assert.equal(kept.reminded_at, null);
+  assert.equal(kept.remind_tries, 0);
+  assert.equal(kept.remind_tried_at, null);
+  assert.equal(kept.office_told_at, null);
 });
 
 test('daysEmpty counts from the available from date', () => {
@@ -201,4 +241,16 @@ test('mobile numbers are shown the way staff would dial them', () => {
   assert.equal(store.displayPhone('447448406536'), '07448 406536');
   assert.equal(store.displayPhone('33612345678'), '+33612345678');
   assert.equal(store.displayPhone(''), '');
+});
+
+test('a database made by an earlier build gains the new columns when the site starts', () => {
+  h.db.exec('ALTER TABLE alerts DROP COLUMN office_told_at; ALTER TABLE alert_rooms DROP COLUMN ready_at');
+  const cols = (t) => h.db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  try { store.migrate(); } finally {
+    if (!cols('alerts').includes('office_told_at')) h.db.exec('ALTER TABLE alerts ADD COLUMN office_told_at TEXT');
+    if (!cols('alert_rooms').includes('ready_at')) h.db.exec('ALTER TABLE alert_rooms ADD COLUMN ready_at TEXT');
+  }
+  store.migrate(); // safe to run again
+  assert.equal(cols('alerts').filter((c) => c === 'office_told_at').length, 1);
+  assert.equal(cols('alert_rooms').filter((c) => c === 'ready_at').length, 1);
 });

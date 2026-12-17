@@ -228,3 +228,52 @@ test('the forms post to a plain address and jump to the messages when something 
   assert.equal(bad2.status, 422);
   assert.ok(bad2.text.includes('id="va-errors"'));
 });
+
+test('signing up with an email that is already on the list shows nothing about the first person', async () => {
+  h.addRoom({ area: 'Handsworth' });
+  const one = await h.request('POST', '/alerts', { form: signUpForm({ name: 'Victim Person', phone: '07700 900123', areas: ['Handsworth'], benefits: ['PIP', 'ESA'] }) });
+  const first = store.byToken(new URL(one.location, 'http://x').searchParams.get('t'));
+  const two = await h.request('POST', '/alerts', { form: signUpForm({ name: 'A Stranger', benefits: ['Housing Benefit'] }) });
+  assert.equal(two.status, 303);
+  const token = new URL(two.location, 'http://x').searchParams.get('t');
+  assert.notEqual(token, first.token);
+  const thanks = await h.request('GET', two.location);
+  const apply = await h.request('GET', `/apply?a=${token}`);
+  for (const page of [thanks.text, apply.text]) {
+    assert.ok(!page.includes('Victim Person'));
+    assert.ok(!page.includes('07700'));
+    assert.ok(!/value="(PIP|ESA)"[^>]*checked/.test(page));
+  }
+  assert.deepEqual(store.get(first.id), first);
+  // and the stranger's link cannot stop the first person's alerts
+  await h.request('POST', `/alerts/stop/${token}`);
+  assert.ok(store.get(first.id));
+});
+
+test('rooms on the thank you page lead to the questions, not straight to WhatsApp', async () => {
+  const room = h.addRoom({ ref: 'SH-410' });
+  const alert = staffAdd();
+  const res = await h.request('GET', `/alerts/thanks?t=${alert.token}`);
+  assert.ok(res.text.includes(`href="/apply?room=SH-410&amp;a=${alert.token}"`) || res.text.includes(`href="/apply?room=SH-410&a=${alert.token}"`));
+  assert.ok(!res.text.includes(`/wa?room=${room.id}`));
+});
+
+test('a room WhatsApp button reached from an alert goes to the questions first', async () => {
+  const room = h.addRoom({ ref: 'SH-411' });
+  const res = await h.request('GET', `/wa?room=${room.id}&src=alert`);
+  assert.equal(res.status, 302);
+  assert.equal(res.location, '/apply?room=SH-411');
+  assert.equal(count('clicks'), 0);
+  const page = await h.request('GET', `/rooms/${room.slug}?src=alert`);
+  assert.ok(page.text.includes(`/wa?room=${room.id}&amp;src=alert`) || page.text.includes(`/wa?room=${room.id}&src=alert`));
+  // the site's ordinary WhatsApp buttons are unchanged
+  const usual = await h.request('GET', `/wa?room=${room.id}`);
+  assert.ok(usual.location.startsWith('https://wa.me/'));
+  assert.ok(!usual.location.startsWith('https://wa.me/447448406536'));
+});
+
+test('the questions page is not kept by the browser for the next person on a shared computer', async () => {
+  const res = await h.request('GET', '/apply');
+  assert.match(res.headers.get('cache-control') || '', /no-store/);
+  assert.ok(res.text.includes('autocomplete="off"'));
+});
