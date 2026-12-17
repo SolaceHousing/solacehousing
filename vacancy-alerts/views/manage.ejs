@@ -1,0 +1,33 @@
+<%- include('../../views/partials/header') %>
+<section class="section" style="padding-top:60px">
+  <div class="wrap" style="max-width:720px">
+    <div class="form-card center" data-reveal><div class="success va-manage">
+    <% if (mode === 'stop') { %>
+      <h1>Stop vacancy alerts?</h1>
+      <p class="lead">We will delete your details and stop telling you about rooms<%= alert.email ? ' at ' + alert.email : '' %>.</p>
+      <form method="post" action="/alerts/stop/<%= alert.token %>"><button class="btn" type="submit">Yes, stop my alerts</button></form>
+      <p><a href="/rooms">No, keep them on</a></p>
+    <% } else if (mode === 'stopped') { %>
+      <div class="tick" style="background:var(--navy)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <h1>Your alerts have been stopped</h1>
+      <p class="lead">We have deleted your details. You can sign up again at any time.</p>
+      <a class="btn ghost" href="/rooms">See rooms available</a>
+    <% } else if (mode === 'keep') { %>
+      <h1>Still looking for a room?</h1>
+      <p class="lead">Press the button and we will keep telling you about rooms that match.</p>
+      <form method="post" action="/alerts/keep/<%= alert.token %>"><button class="btn" type="submit">Yes, keep my alerts on</button></form>
+      <p><a href="/alerts/stop/<%= alert.token %>">No, stop my alerts</a></p>
+    <% } else if (mode === 'kept') { %>
+      <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <h1>Your alerts are staying on</h1>
+      <p class="lead">We will keep telling you about rooms that match until <%= fmtDate(alert.expires_at.slice(0, 10)) %>.</p>
+      <a class="btn ghost" href="/rooms">See rooms available</a>
+    <% } else { %>
+      <h1>This link is no longer active</h1>
+      <p class="lead">Your alerts may already have been stopped, or the link may be an old one. You can sign up again in a minute.</p>
+      <a class="btn" href="/alerts">Get vacancy alerts</a>
+    <% } %>
+    </div></div>
+  </div>
+</section>
+<%- include('../../views/partials/footer') %>

@@ -1,0 +1,117 @@
+<%- include('../../views/admin/_head', { title: 'Vacancy alerts' }) %>
+<%
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const wants = (a) => (a.areas.length ? a.areas.join(', ') : 'Any area') + ' · ' + (a.types.length ? a.types.join(', ') : 'Any room type');
+  const max = Math.max(1, ...demand.map((d) => d.n));
+  const tick = 'display:inline-flex;gap:6px;align-items:center;margin:0 14px 6px 0;font-size:.9rem;cursor:pointer';
+  const failedPeople = queue.filter((q) => q.failed).length;
+  const contact = (a) => (a.phone ? '<a href="tel:+' + a.phone + '" style="white-space:nowrap">' + esc(phone(a.phone)) + '</a>' : '') + (a.phone && a.email ? ' · ' : '') + (a.email ? '<a href="mailto:' + esc(a.email) + '">' + esc(a.email) + '</a>' : '');
+%>
+<div class="topbar"><div><h1>Vacancy alerts</h1><p>People who have asked to be told when a room comes up. When you mark a room as available, everyone it suits is emailed about ten minutes later. Anyone who can't be emailed is listed under Contact now.</p></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="/alerts" target="_blank"><svg><use href="#i-arrow"/></svg>See the sign up page</a><a class="btn" href="/admin/alerts/export.csv"><svg><use href="#i-download"/></svg>Download list (CSV)</a></div></div>
+
+<% if (!emailReady) { %><div class="banner" style="background:#EAF4F8;border-color:#C6E0EB"><div><b>Emails aren't switched on yet.</b> <span class="muted">People can still sign up, but nobody is emailed when a room comes up. Until you add your email details, everyone a room suits is listed under Contact now for you to message yourself.</span></div><a class="btn sm navy" href="/admin/settings#email">Set up email</a></div><% } %>
+
+<% if (mailProblem || failedPeople) { %><div class="banner" style="background:#FDECEE;border-color:#F7C5CC"><div><b><%= mailProblem ? 'An alert email could not be sent.' : 'Some alert emails failed.' %></b> <span class="muted"><% if (mailProblem) { %>On <%= fmtDate(mailProblem.at.slice(0, 10), 'short') %> the mail server said: "<%= mailProblem.reason %>". <% } %><% if (failedPeople) { %><%= plural(failedPeople, 'person is', 'people are') %> under Contact now because their email failed. <% } %>If your email details were wrong and you have corrected them, press Try the emails again and everyone it failed for is emailed.</span></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sm ghost" href="/admin/settings#email">Check email details</a><form method="post" action="/admin/alerts/retry-email"><button class="btn sm navy">Try the emails again</button></form></div></div><% } %>
+
+<div class="stats">
+  <div class="stat"><b><%= stats.waiting %></b><span>on the list<%= stats.referrers ? ` · ${plural(stats.referrers, 'referrer', 'referrers')}` : '' %></span></div>
+  <div class="stat"><b><%= queue.length %></b><span>to WhatsApp or call now</span></div>
+  <div class="stat"><b><%= stats.emptyNow %></b><span>rooms empty right now</span></div>
+  <div class="stat"><b><%= stats.longestEmpty %></b><span>days the longest has been empty</span></div>
+</div>
+
+<div class="card"><h2>Contact now</h2>
+<% if (!queue.length) { %><div class="empty">Nobody needs contacting right now. When a room comes up, anyone who can't be emailed appears here.</div><% } else { %>
+<p class="muted" style="margin-top:0;font-size:.9rem">A room has come up that suits these people, and they have not been emailed about it. The WhatsApp button opens a message that is already written, with a link to your questions.</p>
+<% queue.forEach(function(q){ const a = q.alert; %>
+<div data-row style="display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line)">
+  <div style="flex:1 1 240px;min-width:0">
+    <div><b><%= a.name %></b> <span class="badge <%= q.failed ? 'pink' : 'amber' %>"><%= q.failed ? 'Their email failed' : !a.email ? 'No email address' : 'Emails are off' %></span></div>
+    <% if (a.who === 'referrer') { %><div class="muted" style="font-size:.82rem">Referrer<%= a.organisation ? ', ' + a.organisation : '' %></div><% } %>
+    <div style="font-size:.9rem;margin-top:4px">Room <%= q.rooms.map((r) => r.ref || r.title).join(', ') %><span class="muted"><%= [''].concat([...new Set(q.rooms.map((r) => r.area).filter(Boolean))]).join(' · ') %></span></div>
+    <div style="font-size:.9rem;margin-top:4px;overflow-wrap:anywhere"><%- contact(a) %></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+<% if (a.phone) { %><form method="post" action="/admin/alerts/<%= a.id %>/contact" target="_blank" onsubmit="var r=this.closest('[data-row]');setTimeout(function(){r.style.opacity=.45},50)"><button class="btn sm wa"><svg><use href="#i-whatsapp"/></svg>WhatsApp</button></form><% } %>
+<form method="post" action="/admin/alerts/<%= a.id %>/contacted"><button class="btn sm ghost">Mark as contacted</button></form>
+  </div>
+</div><% }) %><% } %></div>
+
+<% if (unreminded.length) { %><div class="card"><h2>Ending soon</h2>
+<p class="muted" style="margin-top:0;font-size:.9rem">These people come off the list in the next two weeks and nobody has been able to remind them by email. If they are still looking for a room, press Keep on list. Otherwise their details are deleted on the date shown.</p>
+<% unreminded.forEach(function(a){ %>
+<div style="display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line)">
+  <div style="flex:1 1 240px;min-width:0">
+    <div><b><%= a.name %></b> <span class="badge amber">Until <%= fmtDate(a.expires_at.slice(0, 10), 'short') %></span></div>
+    <div class="muted" style="font-size:.82rem">Comes off the list then and has not been reminded: <%= !a.email ? 'no email address' : !emailReady ? 'emails are off' : a.remind_tries ? 'the reminder email failed' : 'the reminder email has not gone yet' %>.</div>
+    <div style="font-size:.9rem;margin-top:4px;overflow-wrap:anywhere"><%- contact(a) %></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+<% if (a.phone) { %><a class="btn sm ghost" href="https://wa.me/<%= a.phone %>" target="_blank" rel="noopener">WhatsApp</a><% } %>
+<form method="post" action="/admin/alerts/<%= a.id %>/keep"><button class="btn sm navy" title="Start their <%= months %> months again">Keep on list</button></form>
+<form method="post" action="/admin/alerts/<%= a.id %>/remove" data-confirm="Remove <%= a.name %> from the list and delete their details?"><button class="btn sm danger">Remove</button></form>
+  </div>
+</div><% }) %></div><% } %>
+
+<div class="two">
+<div class="card"><h2>Empty rooms</h2>
+<% if (!rooms.length) { %><div class="empty">No rooms are being advertised right now.</div><% } rooms.forEach(function(r){ %>
+<div style="padding:10px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:center">
+  <div><a style="font-weight:600;text-decoration:none;color:var(--navy);font-family:Poppins" href="/admin/c/rooms/<%= r.id %>"><%= r.ref || r.title %></a> <span class="muted"><%= [r.ref ? r.title : '', r.area].filter(Boolean).join(' · ') %></span>
+  <div class="muted" style="font-size:.82rem"><%= plural(r.waiting, 'person waiting', 'people waiting') %> for a room like this</div></div>
+  <span class="badge <%= r.days === null ? '' : r.days >= 14 ? 'pink' : r.days >= 7 ? 'amber' : 'green' %>"><%= r.days === null ? roomAvailability(r) : r.days === 0 ? 'Empty since today' : plural(r.days, 'day empty', 'days empty') %></span>
+</div><% }) %></div>
+
+<div class="card"><h2>Where people want to live</h2>
+<% if (!demand.length) { %><div class="empty">No one has signed up yet.</div><% } demand.forEach(function(d){ %>
+<div style="padding:8px 0"><div style="display:flex;justify-content:space-between"><span><%= d.area %></span><b><%= d.n %></b></div><div style="background:#F1ECE9;border-radius:8px;height:8px;margin-top:4px"><div class="bar-h" style="width:<%= d.n / max * 100 %>%;background:var(--navy)"></div></div></div>
+<% }) %></div>
+</div>
+
+<div class="card"><h2>Everyone waiting</h2>
+<% if (!people.length) { %><div class="empty">No one is on the list yet. Share the sign up page (the link is below) to start building it.</div><% } else { %>
+<% people.forEach(function(a){ %>
+<div style="display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line)">
+  <div style="flex:1 1 220px;min-width:0">
+    <div><b><%= a.name %></b><% if (a.applied_at) { %> <span class="badge green">Answered the questions</span><% } %><% if (a.expires_at <= soon) { %> <span class="badge amber">Ending soon</span><% } %><% if (twice.has(a.id)) { %> <span class="badge">Signed up more than once</span><% } %></div>
+    <% if (a.who === 'referrer') { %><div class="muted" style="font-size:.82rem">Referrer<%= a.organisation ? ', ' + a.organisation : '' %></div><% } %>
+    <div style="font-size:.9rem;margin-top:4px;overflow-wrap:anywhere"><%- contact(a) %></div>
+  </div>
+  <div style="flex:1 1 240px;min-width:0;font-size:.9rem">
+    <div><%= wants(a) %></div>
+    <div class="muted" style="font-size:.82rem"><%= a.benefits.length ? 'Receives ' + a.benefits.join(', ') : 'Benefits not given' %></div>
+    <div class="muted" style="font-size:.82rem">Since <%= fmtDate(a.created_at.slice(0, 10), 'short') %>, <%= a.source === 'staff' ? 'added by staff' : 'on the website' %> · on the list until <%= fmtDate(a.expires_at.slice(0, 10), 'short') %></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+<% if (a.phone) { %><a class="btn sm ghost" href="https://wa.me/<%= a.phone %>" target="_blank" rel="noopener">WhatsApp</a><% } %>
+<form method="post" action="/admin/alerts/<%= a.id %>/keep"><button class="btn sm ghost" title="Start their <%= months %> months again">Keep on list</button></form>
+<form method="post" action="/admin/alerts/<%= a.id %>/remove" data-confirm="Remove <%= a.name %> from the list and delete their details?"><button class="btn sm danger">Remove</button></form>
+  </div>
+</div><% }) %><% } %></div>
+
+<div class="two">
+<div class="card"><h2>Add someone by hand</h2><p class="muted" style="margin-top:0;font-size:.88rem">For people who ask by phone, on WhatsApp or in person. Check they are happy for you to keep their details for <%= plural(months, 'month', 'months') %>, and tell them our rooms are only for people who are eligible for Housing Benefit.</p>
+<form method="post" action="/admin/alerts" style="display:grid;gap:12px">
+<div class="f"><label class="l" for="va_name">Name</label><input type="text" id="va_name" name="name" required maxlength="120"></div>
+<div class="f"><label class="l" for="va_phone">Mobile</label><input type="text" id="va_phone" name="phone" inputmode="tel" maxlength="60"></div>
+<div class="f"><label class="l" for="va_email">Email</label><input type="email" id="va_email" name="email" maxlength="200"><div class="hint">With an email address they are told automatically. Without one they appear under Contact now when a room comes up.</div></div>
+<div class="f"><label class="l" for="va_who">Who is the room for?</label><select id="va_who" name="who"><option value="self">Themselves</option><option value="referrer">People they support (a referrer)</option></select></div>
+<div class="f"><label class="l" for="va_org">Organisation (referrers only)</label><input type="text" id="va_org" name="organisation" maxlength="160"></div>
+<div class="f"><label class="l">Areas they want</label><% if (!areas.length) { %><div class="hint" style="margin:0">No areas yet. Add some in Settings, or add a room.</div><% } areas.forEach(function(x){ %><label style="<%= tick %>"><input type="checkbox" name="areas" value="<%= x %>"> <%= x %></label><% }) %><div class="hint">Leave them all unticked for any area.</div></div>
+<div class="f"><label class="l">Room types</label><% types.forEach(function(x){ %><label style="<%= tick %>"><input type="checkbox" name="types" value="<%= x %>"> <%= x %></label><% }) %><div class="hint">Leave them all unticked for any type.</div></div>
+<div class="f"><label class="l">Benefits they receive</label><% BENEFITS.forEach(function(x){ %><label style="<%= tick %>"><input type="checkbox" name="benefits" value="<%= x %>"> <%= x %></label><% }) %></div>
+<div><button class="btn">Add to the list</button></div></form></div>
+
+<div>
+<div class="card"><h2>Share the sign up page</h2><p class="muted" style="margin-top:0;font-size:.9rem">Put this link in Facebook posts, emails to referral partners and your WhatsApp status. Everyone who signs up is told the moment a room comes up.</p>
+<div class="copy"><input readonly value="/alerts" data-abs><button class="btn sm ghost" type="button" data-copy>Copy</button></div></div>
+<div class="card"><h2>How it works</h2>
+<p style="margin-top:0">1. Someone signs up on the website, or you add them here.</p>
+<p>2. You change a room to <b>Available now</b> or <b>Available soon</b>. Ten minutes after you last save the room, everyone it suits is emailed. The wait is there so you can undo a slip or finish writing the listing.</p>
+<p>3. Everyone who comes through an alert must answer your questions before they can message you. Their answers arrive in a WhatsApp message to <a href="https://wa.me/<%= waNumber.digits %>" target="_blank" rel="noopener"><%= phone(waNumber.digits) %></a> and are not saved on the website. Press the number to check it opens the right chat.<% if (waNumber.fallback) { %> <b>The vacancy alerts WhatsApp number in <a href="/admin/settings">Settings</a> does not look like a mobile number, so this one is being used instead.</b><% } else { %> You can change it in <a href="/admin/settings">Settings</a>.<% } %></p>
+<p style="margin-bottom:0">4. People stay on the list for <%= plural(months, 'month', 'months') %>. They get an email two weeks before the end asking if they are still looking, and their details are deleted if they don't reply. Anyone who can't be emailed is listed under Ending soon first, so you can check with them.</p></div>
+</div>
+</div>
+<%- include('../../views/admin/_foot') %>

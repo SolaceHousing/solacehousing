@@ -2,3 +2,11 @@ node_modules/
 data/
 .DS_Store
 *.log
+
+# Folders unpacked from app-bundle.json when the site (or the tests) start
+/src/
+/views/
+/seed/
+/public/css/
+/public/js/
+/public/img/

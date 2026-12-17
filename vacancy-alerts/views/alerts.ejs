@@ -1,0 +1,46 @@
+<%- include('../../views/partials/header') %>
+<%- include('../../views/partials/page-hero', { key: 'alerts', crumb: 'Vacancy alerts' }) %>
+<section class="section" style="padding-top:60px">
+  <div class="wrap" style="max-width:900px">
+    <div class="notice info" data-reveal><svg><use href="#i-shield"/></svg><div><h4>Who our rooms are for</h4><p><%- cms('alerts.eligibility') %></p></div></div>
+    <div class="form-card" id="form" data-reveal>
+      <% if (errors.length) { %><div class="notice danger" role="alert" id="va-errors" tabindex="-1"><svg><use href="#i-alert"/></svg><div><h4>Please check the form</h4><ul class="va-errors"><% errors.forEach(function(e){ %><li><%= e %></li><% }) %></ul></div></div><script>(function(){var e=document.getElementById("va-errors");if(e){e.scrollIntoView({block:"center"});e.focus({preventScroll:true});}})()</script><% } %>
+      <form method="post" action="/alerts" class="fgrid va-form">
+        <label class="hp">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>
+        <fieldset class="va-group full"><legend>Who is this for? <em>*</em></legend>
+          <div class="va-opts">
+            <label class="va-opt"><input type="radio" name="who" value="self" <%= values.who !== 'referrer' ? 'checked' : '' %>><span>I am looking for a room for myself</span></label>
+            <label class="va-opt"><input type="radio" name="who" value="referrer" <%= values.who === 'referrer' ? 'checked' : '' %>><span>I refer or support people who need a room</span></label>
+          </div>
+        </fieldset>
+        <div class="field"><label for="va_name">Your name <em>*</em></label><input id="va_name" name="name" required autocomplete="name" value="<%= values.name || '' %>"></div>
+        <div class="field"><label for="va_org">Organisation</label><input id="va_org" name="organisation" autocomplete="organization" value="<%= values.organisation || '' %>"><div class="hint">Only if you refer or support people.</div></div>
+        <div class="field"><label for="va_email">Email</label><input id="va_email" type="email" name="email" autocomplete="email" value="<%= values.email || '' %>"><div class="hint">We email you as soon as a matching room comes up.</div></div>
+        <div class="field"><label for="va_phone">Mobile number</label><input id="va_phone" type="tel" name="phone" autocomplete="tel" value="<%= values.phone || '' %>"><div class="hint">Give an email, a mobile number, or both.</div></div>
+        <fieldset class="va-group full"><legend>Which areas would you like?</legend>
+          <div class="va-opts" data-any-group>
+            <label class="va-opt"><input type="checkbox" name="areas" value="any" <%= values.areas.length ? '' : 'checked' %> data-any><span>Any area</span></label>
+            <% areas.forEach(function(a){ %><label class="va-opt"><input type="checkbox" name="areas" value="<%= a %>" <%= values.areas.includes(a) ? 'checked' : '' %>><span><%= a %></span></label><% }) %>
+          </div>
+        </fieldset>
+        <fieldset class="va-group full"><legend>What kind of room?</legend>
+          <div class="va-opts" data-any-group>
+            <label class="va-opt"><input type="checkbox" name="types" value="any" <%= values.types.length ? '' : 'checked' %> data-any><span>Any type</span></label>
+            <% types.forEach(function(x){ %><label class="va-opt"><input type="checkbox" name="types" value="<%= x %>" <%= values.types.includes(x) ? 'checked' : '' %>><span><%= x %></span></label><% }) %>
+          </div>
+        </fieldset>
+        <fieldset class="va-group full"><legend>Which of these do you receive? <em>*</em></legend>
+          <div class="va-opts">
+            <% BENEFITS.forEach(function(x){ %><label class="va-opt"><input type="checkbox" name="benefits" value="<%= x %>" <%= (values.benefits || []).includes(x) ? 'checked' : '' %>><span><%= x %></span></label><% }) %>
+          </div>
+          <div class="va-hint">Tick all that apply. If you refer or support other people, you can leave this blank.</div>
+        </fieldset>
+        <label class="va-check full"><input type="checkbox" name="eligible" required <%= values.eligible ? 'checked' : '' %>><span>I understand Solace rooms are only for people who are eligible for Housing Benefit. <em>*</em></span></label>
+        <label class="va-check full"><input type="checkbox" name="consent" required <%= values.consent ? 'checked' : '' %>><span>I agree to Solace Housing contacting me by email, WhatsApp, text or phone about rooms that match. I can stop at any time. See our <a href="/policies">policies</a>. <em>*</em></span></label>
+        <div class="full"><button class="btn" type="submit">Tell me when a room comes up <svg class="arrow"><use href="#i-arrow"/></svg></button></div>
+      </form>
+    </div>
+  </div>
+</section>
+<script>document.querySelectorAll('[data-any-group]').forEach(function(g){var any=g.querySelector('[data-any]'),rest=[].slice.call(g.querySelectorAll('input:not([data-any])'));any.addEventListener('change',function(){if(any.checked)rest.forEach(function(c){c.checked=false});else if(!rest.some(function(x){return x.checked}))any.checked=true});rest.forEach(function(c){c.addEventListener('change',function(){any.checked=!rest.some(function(x){return x.checked})})})});</script>
+<%- include('../../views/partials/footer') %>

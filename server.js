@@ -150,6 +150,57 @@
     fs.appendFileSync(css, '\n/* Policies: "Download PDF" label on document cards */\n.doc .dl.txt { width: auto; padding: 0 14px; gap: 8px; display: inline-flex; align-items: center; font-family: var(--font-h); font-weight: 600; font-size: .82rem; white-space: nowrap; }\n.doc .dl.txt svg { width: 16px; height: 16px; }\n@media (max-width: 480px) { .doc.policy { flex-wrap: wrap; } .doc.policy > div { flex: 1 1 calc(100% - 72px); min-width: 0; } .doc.policy .dl.txt { margin-left: 72px; height: 38px; } }\n');
   }
 })();
+// Update 9: vacancy alerts. The feature itself lives in real files under vacancy-alerts/ (see vacancy-alerts/index.js).
+// This block only adds the links to it on the existing pages, which are unpacked from the bundle above.
+(() => {
+  const fs = require('fs'), path = require('path');
+  const swap = (file, from, to) => {
+    const fp = path.join(__dirname, file);
+    if (!fs.existsSync(fp)) return;
+    const s = fs.readFileSync(fp, 'utf8');
+    if (s.includes(from)) fs.writeFileSync(fp, s.split(from).join(to)); else console.warn('Update 9 skipped a changed file: ' + file);
+  };
+  const before = (file, anchor, add) => swap(file, anchor, add + anchor);
+  const after = (file, anchor, add) => swap(file, anchor, anchor + add);
+  const areaLink = `/alerts?area=<%= encodeURIComponent(room.area || '') %>`;
+  // Every page: stylesheet and a footer link
+  after('views/partials/header.ejs', '<link rel="stylesheet" href="/css/site.css?v=9">', '\n<link rel="stylesheet" href="/vacancy-alerts/alerts.css?v=1">');
+  after('views/partials/footer.ejs', '<li><a href="/rooms">Rooms available</a></li>', '<li><a href="/alerts">Vacancy alerts</a></li>');
+  // Rooms page: button at the top, button on the "No vacancies" message, and a band under the room list
+  after('views/rooms.ejs', `<a class="btn white" href="/referrals">Make a referral</a>`, `<a class="btn white" href="/alerts">Get vacancy alerts</a>`);
+  before('views/rooms.ejs', '<a class="btn wa" href="/wa?page=rooms-empty"', '<a class="btn" href="/alerts">Tell me when a room comes up</a>');
+  before('views/rooms.ejs', `<section class="section bg-cream">\n  <div class="wrap">\n    <h2 class="center" data-reveal style="margin-bottom:46px"><%- cms('rooms.how.title') %>`, `<% if (rooms.length) { %><%- include('../vacancy-alerts/views/cta') %><% } %>\n`);
+  // Room page: a way to hear about the next room, including once this one has gone
+  before('views/room.ejs', '<small>Referral agency? <a href="/referrals" style="color:#fff">Make a referral →</a></small>', `<small>Not the right room? <a href="${areaLink}" style="color:#fff">Tell me when another comes up →</a></small>`);
+  swap('views/room.ejs', 'This room has now been allocated. Ask us about similar rooms.', `This room has now been allocated. <a href="${areaLink}" style="color:#fff">Tell me when a similar room comes up →</a>`);
+  // Home page: under the rooms
+  after('views/home.ejs', `<div class="notice info"><svg><use href="#i-bed"/></svg><div><p><%- cms('rooms.empty') %></p></div></div><% } %>`, `\n    <p class="center" style="margin:34px 0 0" data-reveal><a class="link-arrow" href="/alerts">Tell me when a room comes up <svg><use href="#i-arrow"/></svg></a></p>`);
+  // Admin: menu link (with a count of people to contact), dashboard tile and a Help guide entry
+  after('views/admin/_head.ejs', `<%- nl('/admin/enquiries', 'WhatsApp enquiries', 'whatsapp') %>`, `\n  <% const vaToContact = locals.va ? va.toContact() : 0; %><%- nl('/admin/alerts', 'Vacancy alerts', 'clock', vaToContact ? '<span class="pill">' + vaToContact + '</span>' : '') %>`);
+  after('views/admin/dashboard.ejs', `<a class="stat" href="/admin/enquiries"><b><%= stats.clicks %></b><span>WhatsApp enquiries (30 days)</span></a>`, `\n  <a class="stat" href="/admin/alerts"><b><%= locals.va ? va.waiting() : 0 %></b><span>people waiting for a room</span></a>`);
+  before('views/admin/help.ejs', `<div class="card"><h2>Advertise a room on Facebook</h2>`, `<div class="card"><h2>Vacancy alerts</h2><p>People can ask on the website to be told when a room comes up. When you change a room to <b>Available now</b> or <b>Available soon</b>, everyone on the list who wants that area is emailed about ten minutes later. Anyone who can't be emailed is listed under <b>Contact now</b> in <a href="/admin/alerts">Vacancy alerts</a>, with a WhatsApp button that writes the message for you. Everyone who comes through a vacancy alert must answer your questions before they can message you, and their answers arrive in the WhatsApp message. The green WhatsApp buttons on the rest of the website still open a chat with your main number without the questions. Change the questions and the vacancy alerts WhatsApp number in <a href="/admin/settings">Settings</a>.</p></div>\n`);
+  console.log('Update 9 applied.');
+})();
+// Update 10: two safety fixes in the staff area (src/admin.js, unpacked from the bundle above).
+// 1. Spreadsheet downloads. Names and notes typed on public forms end up in the event bookings and newsletter
+//    downloads. A cell that starts with = + - or @ would be run as a formula when staff open the file, so those
+//    cells now get a leading apostrophe, which spreadsheets show as plain text.
+// 2. Form posts whose Origin header cannot be read (browsers send the word "null" from some pages) crashed the
+//    check that a form came from this website. They are now refused like any other form from somewhere else.
+(() => {
+  const fs = require('fs'), path = require('path');
+  const swap = (file, from, to) => {
+    const fp = path.join(__dirname, file);
+    if (!fs.existsSync(fp)) return;
+    const s = fs.readFileSync(fp, 'utf8');
+    if (s.includes(from)) fs.writeFileSync(fp, s.split(from).join(to)); else console.warn('Update 10 skipped a changed file: ' + file);
+  };
+  swap('src/admin.js', 'String(v == null ? \'\' : v).replace(/"/g, \'""\')', 'csvText(v).replace(/"/g, \'""\')');
+  swap('src/admin.js', 'const csv = (rows) =>', 'const csvText = (v) => { const s = String(v == null ? \'\' : v); return /^[=+\\-@\\t\\r]/.test(s) ? "\'" + s : s; };\nconst csv = (rows) =>');
+  swap('src/admin.js', "if (origin && new URL(origin).host !== req.get('host')) return res.status(403).send('Forbidden');",
+    "let from = null; try { from = new URL(origin).host; } catch (e) { /* not a web address, so not this website */ }\n    if (origin && from !== req.get('host')) return res.status(403).send('Forbidden');");
+  console.log('Update 10 applied.');
+})();
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -161,6 +212,8 @@ const { db, Items, Settings, Content, DATA_DIR, UPLOAD_DIR } = require('./src/db
 const { DEFAULTS, FIELD_INDEX } = require('./src/content');
 const U = require('./src/util');
 const mail = require('./src/mail');
+const VA = require('./vacancy-alerts');
+VA.register(); // adds the vacancy alert settings and page text; must come before the seed step below
 require('./src/placeholders')(path.join(__dirname, 'public', 'img', 'placeholders'));
 require('./src/seed')();
 
@@ -174,6 +227,12 @@ app.disable('x-powered-by');
 const secretFile = path.join(DATA_DIR, '.secret');
 if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'));
 app.use(cookieSession({ name: 'sh_sess', keys: [process.env.SESSION_SECRET || fs.readFileSync(secretFile, 'utf8')], maxAge: 1000 * 60 * 60 * 12, sameSite: 'lax', httpOnly: true }));
+// A login removed under Staff logins stops working at once, everywhere on the site (the staff area, private uploads,
+// previews of unpublished pages), rather than carrying on until the browser's cookie runs out.
+app.use((req, res, next) => {
+  if (req.session && req.session.uid && !db.prepare('SELECT 1 FROM users WHERE id = ?').get(req.session.uid)) { delete req.session.uid; delete req.session.name; }
+  next();
+});
 
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(express.json({ limit: '2mb' }));
@@ -182,6 +241,7 @@ app.use('/uploads/private', (req, res, next) => (req.session && req.session.uid 
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', index: false }));
 // redirect: false so /policies reaches its page route instead of redirecting to the public/policies folder
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d', redirect: false }));
+app.use('/vacancy-alerts', express.static(path.join(__dirname, 'vacancy-alerts', 'public'), { maxAge: '1d', index: false }));
 app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); res.set('Referrer-Policy', 'strict-origin-when-cross-origin'); next(); });
 
 // ---------- Private uploads from public forms ----------
@@ -325,6 +385,8 @@ app.get('/wa', (req, res) => {
   if (req.query.room && db.prepare("SELECT 1 FROM items WHERE id = ? AND collection = 'rooms'").get(Number(req.query.room))) room = Items.get(Number(req.query.room));
   if (room) text = String(s.wa_room_message || '').replace(/\{ref\}/g, room.ref || '').replace(/\{title\}/g, room.title || '').replace(/\{area\}/g, room.area || '');
   let src = clean(req.query.src, 40);
+  // Anyone who came from a vacancy alert answers the questions before they message (the questions page records the click)
+  if (room && src === 'alert') return res.redirect(`/apply?room=${encodeURIComponent(room.ref || '')}`);
   if (!src) { const ref = req.get('referer') || ''; src = /facebook|fb\./i.test(ref) ? 'facebook' : 'website'; }
   db.prepare('INSERT INTO clicks (room_id, ref, source, page) VALUES (?,?,?,?)').run(room ? room.id : null, room ? room.ref : null, src, clean(req.query.page || '', 120));
   res.redirect(U.waLink(s.whatsapp, text));
@@ -449,19 +511,28 @@ app.get('/documents', (req, res) => render(res, 'documents', { meta: { title: 'D
 app.get('/privacy', (req, res) => render(res, 'privacy', { meta: { title: 'Privacy policy' } }));
 app.get('/policies', (req, res) => render(res, 'policies', { meta: { title: 'Our Policies' } }));
 
+// Vacancy alerts: sign up, stop and keep links, and the questions people answer before they WhatsApp
+VA.mount(app, { guard, clean });
+
 app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nDisallow: /admin\nSitemap: ${baseUrl(req)}/sitemap.xml`));
 app.get('/sitemap.xml', (req, res) => {
-  const pages = ['/', '/about', '/services', '/rooms', '/referrals', '/working-together', '/repairs', '/events', '/stories', '/news', '/charter-of-rights', '/complaints', '/contact', '/policies'];
+  const pages = ['/', '/about', '/services', '/rooms', '/alerts', '/referrals', '/working-together', '/repairs', '/events', '/stories', '/news', '/charter-of-rights', '/complaints', '/contact', '/policies'];
   const dyn = [...visibleRooms().map((r) => `/rooms/${r.slug}`), ...Items.list('events').map((e) => `/events/${e.slug}`), ...storiesPublic().map((s) => `/stories/${s.slug}`), ...Items.list('news').map((n) => `/news/${n.slug}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...pages, ...dyn].map((p) => `<url><loc>${baseUrl(req)}${p}</loc></url>`).join('')}</urlset>`);
 });
 
 // ---------- Admin ----------
+app.use('/admin', VA.adminLocals);
 app.use('/admin', require('./src/admin'));
+// After the admin router on purpose: by the time a request gets here it has passed the staff login and the form origin check
+app.use('/admin/alerts', VA.adminRouter());
 
 app.use((req, res) => res.status(404).render('404', { meta: { title: 'Page not found' } }));
 app.use((err, req, res, next) => { console.error(err); res.status(500).send('Something went wrong. Please try again.'); });
 
 const PORT = process.env.PORT || 3000;
-if (require.main === module || process.env.SOLACE_LOADER) app.listen(PORT, () => console.log(`Solace Housing running on http://localhost:${PORT}`));
+if (require.main === module || process.env.SOLACE_LOADER) {
+  app.listen(PORT, () => console.log(`Solace Housing running on http://localhost:${PORT}`));
+  VA.start(); // once a minute: email people about new vacancies, send reminders, clear out old sign ups
+}
 module.exports = app;

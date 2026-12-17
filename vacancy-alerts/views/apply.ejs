@@ -1,0 +1,39 @@
+<%- include('../../views/partials/header') %>
+<%- include('../../views/partials/page-hero', { key: 'apply', crumb: 'Before you message us' }) %>
+<section class="section" style="padding-top:60px">
+  <div class="wrap" style="max-width:900px">
+    <% if (room) { %><div class="notice ok" data-reveal><svg><use href="#i-bed"/></svg><div><h4>You are asking about room <%= room.ref %></h4><p><%= [room.title, room.area].filter(Boolean).join(', ') %></p></div></div><% } %>
+    <div class="notice info" data-reveal><svg><use href="#i-shield"/></svg><div><h4>Who our rooms are for</h4><p><%- cms('alerts.eligibility') %></p></div></div>
+    <div class="form-card" id="form" data-reveal>
+      <% if (errors.length) { %><div class="notice danger" role="alert" id="va-errors" tabindex="-1"><svg><use href="#i-alert"/></svg><div><h4>Nearly there</h4><ul class="va-errors"><% errors.forEach(function(e){ %><li><%= e %></li><% }) %></ul></div></div><script>(function(){var e=document.getElementById("va-errors");if(e){e.scrollIntoView({block:"center"});e.focus({preventScroll:true});}})()</script><% } %>
+      <form method="post" action="/apply" class="fgrid va-form" autocomplete="off">
+        <label class="hp">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>
+        <input type="hidden" name="room" value="<%= room ? room.ref : '' %>"><input type="hidden" name="a" value="<%= token %>">
+        <fieldset class="va-group full"><legend>Who are these answers about? <em>*</em></legend>
+          <div class="va-opts">
+            <label class="va-opt"><input type="radio" name="who" value="self" <%= values.who !== 'referrer' ? 'checked' : '' %>><span>Me</span></label>
+            <label class="va-opt"><input type="radio" name="who" value="referrer" <%= values.who === 'referrer' ? 'checked' : '' %>><span>Someone I refer or support</span></label>
+          </div>
+        </fieldset>
+        <div class="field"><label for="ap_name">Your name <em>*</em></label><input id="ap_name" name="name" required autocomplete="off" value="<%= values.name || '' %>"></div>
+        <div class="field"><label for="ap_org">Organisation</label><input id="ap_org" name="organisation" autocomplete="off" value="<%= values.organisation || '' %>"><div class="hint">Only if you refer or support people.</div></div>
+        <fieldset class="va-group full"><legend>Which of these does the person who needs the room receive? <em>*</em></legend>
+          <div class="va-opts">
+            <% BENEFITS.forEach(function(x){ %><label class="va-opt"><input type="checkbox" name="benefits" value="<%= x %>" <%= (values.benefits || []).includes(x) ? 'checked' : '' %>><span><%= x %></span></label><% }) %>
+          </div>
+          <div class="va-hint">Tick all that apply.</div>
+        </fieldset>
+        <div class="full va-sub"><h3>Please answer every question</h3><p class="muted">Short answers are fine. If something does not apply, just write "No".</p></div>
+        <% questions.forEach(function(q, i){ %>
+        <div class="field full"><label for="q<%= i %>"><%= i + 1 %>. <%= q %> <em>*</em></label><textarea id="q<%= i %>" name="q<%= i %>" required maxlength="<%= ANSWER_MAX %>" rows="2"><%= (values.answers || [])[i] || '' %></textarea></div>
+        <% }) %>
+        <label class="va-check full"><input type="checkbox" name="eligible" required><span>I understand Solace rooms are only for people who are eligible for Housing Benefit. <em>*</em></span></label>
+        <div class="full">
+          <button class="btn wa" type="submit"><svg><use href="#i-whatsapp"/></svg>Send my answers on WhatsApp</button>
+          <p class="muted va-small">This opens WhatsApp with your answers already typed in. Press send in WhatsApp to finish. <%- cms('apply.note') %></p>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+<%- include('../../views/partials/footer') %>
