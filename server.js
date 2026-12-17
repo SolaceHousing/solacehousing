@@ -175,6 +175,10 @@
   swap('views/room.ejs', 'This room has now been allocated. Ask us about similar rooms.', `This room has now been allocated. <a href="${areaLink}" style="color:#fff">Tell me when a similar room comes up →</a>`);
   // Home page: under the rooms
   after('views/home.ejs', `<div class="notice info"><svg><use href="#i-bed"/></svg><div><p><%- cms('rooms.empty') %></p></div></div><% } %>`, `\n    <p class="center" style="margin:34px 0 0" data-reveal><a class="link-arrow" href="/alerts">Tell me when a room comes up <svg><use href="#i-arrow"/></svg></a></p>`);
+  // Admin: menu link (with a count of people to contact), dashboard tile and a Help guide entry
+  after('views/admin/_head.ejs', `<%- nl('/admin/enquiries', 'WhatsApp enquiries', 'whatsapp') %>`, `\n  <% const vaToContact = locals.va ? va.toContact() : 0; %><%- nl('/admin/alerts', 'Vacancy alerts', 'clock', vaToContact ? '<span class="pill">' + vaToContact + '</span>' : '') %>`);
+  after('views/admin/dashboard.ejs', `<a class="stat" href="/admin/enquiries"><b><%= stats.clicks %></b><span>WhatsApp enquiries (30 days)</span></a>`, `\n  <a class="stat" href="/admin/alerts"><b><%= locals.va ? va.waiting() : 0 %></b><span>people waiting for a room</span></a>`);
+  before('views/admin/help.ejs', `<div class="card"><h2>Advertise a room on Facebook</h2>`, `<div class="card"><h2>Vacancy alerts</h2><p>People can ask on the website to be told when a room comes up. When you change a room to <b>Available now</b> or <b>Available soon</b>, everyone on the list who wants that area is emailed about ten minutes later. Anyone who can't be emailed is listed under <b>Contact now</b> in <a href="/admin/alerts">Vacancy alerts</a>, with a WhatsApp button that writes the message for you. Before anyone messages you about a room they must answer your questions, and their answers arrive in the WhatsApp message. Change the questions and the WhatsApp number in <a href="/admin/settings">Settings</a>.</p></div>\n`);
   console.log('Update 9 applied.');
 })();
 const express = require('express');
@@ -490,7 +494,10 @@ app.get('/sitemap.xml', (req, res) => {
 });
 
 // ---------- Admin ----------
+app.use('/admin', VA.adminLocals);
 app.use('/admin', require('./src/admin'));
+// After the admin router on purpose: by the time a request gets here it has passed the staff login and the form origin check
+app.use('/admin/alerts', VA.adminRouter());
 
 app.use((req, res) => res.status(404).render('404', { meta: { title: 'Page not found' } }));
 app.use((err, req, res, next) => { console.error(err); res.status(500).send('Something went wrong. Please try again.'); });

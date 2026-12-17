@@ -45,4 +45,17 @@ function register() {
 
 const mount = (app, deps) => app.use(routes.publicRouter(deps));
 
-module.exports = { store, applyLib, notify, register, mount, start: notify.start };
+// Runs on every /admin request, before the site's admin router. Gives the menu and dashboard their numbers,
+// and notes the address staff use for the site, which is what the links in alert emails are built from.
+// Only a logged in member of staff is believed about the address, never a visitor.
+const count = (fn) => { try { return fn(); } catch (e) { console.error('Vacancy alerts:', e.message); return 0; } };
+function adminLocals(req, res, next) {
+  res.locals.va = {
+    waiting: () => count(store.waiting),
+    toContact: () => count(() => store.contactQueue({ emailReady: notify.emailReady() }).length),
+  };
+  if (req.session && req.session.uid) store.seenUrl(`${req.protocol}://${req.get('host')}`);
+  next();
+}
+
+module.exports = { store, applyLib, notify, register, mount, adminLocals, adminRouter: routes.adminRouter, start: notify.start };

@@ -48,6 +48,11 @@ function normPhone(raw) {
   if (d.startsWith('440')) d = '44' + d.slice(3); // +44 (0)7...
   return d.length >= 9 && d.length <= 15 ? d : '';
 }
+// The way staff would dial it: 07448 406536 for UK mobiles, +country code for anything else
+function displayPhone(digits) {
+  const d = String(digits || '');
+  return /^44\d{10}$/.test(d) ? `0${d.slice(2, 6)} ${d.slice(6)}` : d ? `+${d}` : '';
+}
 
 function months() { return Math.min(24, Math.max(1, parseInt(Settings.get('alert_months'), 10) || 6)); }
 function endDate(now) { const d = new Date(now); d.setUTCMonth(d.getUTCMonth() + months()); return iso(d); }
@@ -219,7 +224,7 @@ function baseUrl() {
 
 module.exports = {
   BENEFITS, OPEN, GRACE_MIN, REOPEN_HOURS, REMIND_DAYS,
-  normPhone, areaOptions, typeOptions, save, get, byToken, list, remove, renew, setApplied,
+  normPhone, displayPhone, months, areaOptions, typeOptions, save, get, byToken, list, remove, renew, setApplied,
   matches, openRooms, trackRooms, openSince, readyRooms, pending, markSent, contactQueue,
   daysEmpty, demandByArea, stats, waiting, dueReminders, markReminded, purgeExpired, seenUrl, baseUrl,
 };

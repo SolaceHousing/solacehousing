@@ -91,4 +91,88 @@ function publicRouter({ guard, clean }) {
   return router;
 }
 
-module.exports = { publicRouter };
+// ---------- Staff page ----------
+// Mounted on /admin/alerts after the site's own admin router, which has by then checked the login
+// and the form's origin, and set the menu's locals. Nothing here is reachable without a staff login.
+const CSV_HEAD = ['Name', 'For', 'Organisation', 'Email', 'Mobile', 'Areas', 'Room types', 'Benefits', 'How they signed up', 'Signed up', 'On the list until', 'Answered the questions'];
+// A cell starting with = + - or @ would be run as a formula by a spreadsheet, so it is exported as plain text
+const cell = (v) => { const s = String(v == null ? '' : v); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
+
+function adminRouter() {
+  const router = express.Router();
+  const flash = (req, type, msg) => { req.session.flash = { type, msg }; };
+  const back = (res) => res.redirect('/admin/alerts');
+  // The person a button was pressed for, or a note that they have gone
+  const person = (req, res) => { const a = store.get(req.params.id); if (!a) { flash(req, 'err', 'That person is no longer on the list.'); back(res); } return a; };
+  // Rooms this person still needs telling about by a member of staff
+  const owed = (alert, now) => { const q = store.contactQueue({ now, emailReady: notify.emailReady() }).find((x) => x.alert.id === alert.id); return q ? q.rooms : []; };
+
+  router.get('/', (req, res) => {
+    const now = new Date();
+    store.trackRooms({ now });
+    const emailReady = notify.emailReady();
+    const people = store.list();
+    const rooms = store.openRooms()
+      .map((r) => ({ ...r, days: store.daysEmpty(r, { now }), waiting: people.filter((a) => store.matches(a, r)).length }))
+      .sort((a, b) => (b.days === null ? -1 : b.days) - (a.days === null ? -1 : a.days));
+    res.render(view('admin'), {
+      emailReady, people, rooms, stats: store.stats({ now }), queue: store.contactQueue({ now, emailReady }), demand: store.demandByArea(),
+      areas: store.areaOptions(), types: store.typeOptions(), BENEFITS: store.BENEFITS, phone: store.displayPhone,
+      months: store.months(), soon: new Date(now.getTime() + store.REMIND_DAYS * 24 * 3600 * 1000).toISOString(),
+    });
+  });
+
+  router.get('/export.csv', (req, res) => {
+    const rows = store.list().map((a) => [a.name, a.who === 'referrer' ? 'People they support' : 'Themselves', a.organisation, a.email, store.displayPhone(a.phone),
+      a.areas.join('; ') || 'Any area', a.types.join('; ') || 'Any room type', a.benefits.join('; '), a.source, a.created_at.slice(0, 10), a.expires_at.slice(0, 10), a.applied_at ? 'Yes' : 'No']);
+    res.attachment(`vacancy-alerts-${U.today()}.csv`).type('text/csv').send([CSV_HEAD, ...rows].map((r) => r.map(cell).join(',')).join('\r\n'));
+  });
+
+  // Add someone who asked by phone, on WhatsApp or in person
+  router.post('/', (req, res) => {
+    const b = req.body || {};
+    const r = store.save({ who: b.who, name: b.name, organisation: b.organisation, email: b.email, phone: b.phone, areas: chosen(b.areas), types: chosen(b.types), benefits: arr(b.benefits), source: 'staff', staff: true });
+    if (!r.ok) { flash(req, 'err', r.errors.join(' ')); return back(res); }
+    notify.welcome(r.alert, { office: false }).catch((e) => console.error('Vacancy alerts:', e.message));
+    flash(req, 'ok', r.created ? `${r.alert.name} is on the list.` : `${r.alert.name} was already on the list, so their details have been updated.`);
+    back(res);
+  });
+
+  // Opens WhatsApp with the message already written, and takes the person off the Contact now list
+  router.post('/:id/contact', (req, res) => {
+    const alert = person(req, res); if (!alert) return;
+    if (!alert.phone) { flash(req, 'err', `${alert.name} did not give a mobile number.`); return back(res); }
+    const now = new Date();
+    store.trackRooms({ now });
+    const rooms = owed(alert, now);
+    for (const r of rooms) store.markSent(alert.id, r.id, 'whatsapp', { now });
+    res.redirect(303, applyLib.contactUrl(alert, rooms.length ? rooms : store.readyRooms({ now }).filter((r) => store.matches(alert, r)), store.baseUrl()));
+  });
+
+  router.post('/:id/contacted', (req, res) => {
+    const alert = person(req, res); if (!alert) return;
+    const now = new Date();
+    store.trackRooms({ now });
+    for (const r of owed(alert, now)) store.markSent(alert.id, r.id, 'staff', { now });
+    flash(req, 'ok', `${alert.name} marked as contacted.`);
+    back(res);
+  });
+
+  router.post('/:id/keep', (req, res) => {
+    const alert = person(req, res); if (!alert) return;
+    const kept = store.renew(alert.id);
+    flash(req, 'ok', `${alert.name} stays on the list until ${U.fmtDate(kept.expires_at.slice(0, 10))}.`);
+    back(res);
+  });
+
+  router.post('/:id/remove', (req, res) => {
+    const alert = person(req, res); if (!alert) return;
+    store.remove(alert.id);
+    flash(req, 'ok', `${alert.name} has been removed and their details deleted.`);
+    back(res);
+  });
+
+  return router;
+}
+
+module.exports = { publicRouter, adminRouter };

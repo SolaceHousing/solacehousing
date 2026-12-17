@@ -196,3 +196,9 @@ test('the website address comes from settings, or from where staff last opened a
   h.Settings.set('site_url', 'https://www.solacehousing.co.uk/');
   assert.equal(store.baseUrl(), 'https://www.solacehousing.co.uk');
 });
+
+test('mobile numbers are shown the way staff would dial them', () => {
+  assert.equal(store.displayPhone('447448406536'), '07448 406536');
+  assert.equal(store.displayPhone('33612345678'), '+33612345678');
+  assert.equal(store.displayPhone(''), '');
+});

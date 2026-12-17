@@ -86,14 +86,15 @@ function officeSummary(rooms, emailed, queue, base) {
 }
 const officeInbox = () => (Settings.get('alert_staff_email') === '1' ? String(Settings.get('inbox') || '').trim() : '');
 
-// Called once when someone signs up: rooms already open are shown to them on the spot rather than emailed later
-async function welcome(alert, { now = new Date(), base = store.baseUrl() } = {}) {
+// Called once when someone signs up: rooms already open are shown to them on the spot rather than emailed later.
+// office: false when staff added the person themselves, so the office is not emailed about its own work.
+async function welcome(alert, { now = new Date(), base = store.baseUrl(), office = true } = {}) {
   store.trackRooms({ now });
   const rooms = store.openRooms().filter((r) => store.matches(alert, r));
   for (const r of rooms) store.markSent(alert.id, r.id, 'seen', { now });
   if (!base) return rooms; // without the site's own address the links would be useless (and a visitor's word for it is not trusted)
   if (alert.email) await mail.send({ to: alert.email, ...confirmEmail(alert, rooms, base) });
-  const inbox = officeInbox();
+  const inbox = office ? officeInbox() : '';
   if (inbox) await mail.send({ to: inbox, ...officeNote(alert, rooms, base), replyTo: alert.email || undefined });
   return rooms;
 }
