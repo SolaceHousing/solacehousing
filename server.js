@@ -181,6 +181,26 @@
   before('views/admin/help.ejs', `<div class="card"><h2>Advertise a room on Facebook</h2>`, `<div class="card"><h2>Vacancy alerts</h2><p>People can ask on the website to be told when a room comes up. When you change a room to <b>Available now</b> or <b>Available soon</b>, everyone on the list who wants that area is emailed about ten minutes later. Anyone who can't be emailed is listed under <b>Contact now</b> in <a href="/admin/alerts">Vacancy alerts</a>, with a WhatsApp button that writes the message for you. Everyone who comes through a vacancy alert must answer your questions before they can message you, and their answers arrive in the WhatsApp message. The green WhatsApp buttons on the rest of the website still open a chat with your main number without the questions. Change the questions and the vacancy alerts WhatsApp number in <a href="/admin/settings">Settings</a>.</p></div>\n`);
   console.log('Update 9 applied.');
 })();
+// Update 10: two safety fixes in the staff area (src/admin.js, unpacked from the bundle above).
+// 1. Spreadsheet downloads. Names and notes typed on public forms end up in the event bookings and newsletter
+//    downloads. A cell that starts with = + - or @ would be run as a formula when staff open the file, so those
+//    cells now get a leading apostrophe, which spreadsheets show as plain text.
+// 2. Form posts whose Origin header cannot be read (browsers send the word "null" from some pages) crashed the
+//    check that a form came from this website. They are now refused like any other form from somewhere else.
+(() => {
+  const fs = require('fs'), path = require('path');
+  const swap = (file, from, to) => {
+    const fp = path.join(__dirname, file);
+    if (!fs.existsSync(fp)) return;
+    const s = fs.readFileSync(fp, 'utf8');
+    if (s.includes(from)) fs.writeFileSync(fp, s.split(from).join(to)); else console.warn('Update 10 skipped a changed file: ' + file);
+  };
+  swap('src/admin.js', 'String(v == null ? \'\' : v).replace(/"/g, \'""\')', 'csvText(v).replace(/"/g, \'""\')');
+  swap('src/admin.js', 'const csv = (rows) =>', 'const csvText = (v) => { const s = String(v == null ? \'\' : v); return /^[=+\\-@\\t\\r]/.test(s) ? "\'" + s : s; };\nconst csv = (rows) =>');
+  swap('src/admin.js', "if (origin && new URL(origin).host !== req.get('host')) return res.status(403).send('Forbidden');",
+    "let from = null; try { from = new URL(origin).host; } catch (e) { /* not a web address, so not this website */ }\n    if (origin && from !== req.get('host')) return res.status(403).send('Forbidden');");
+  console.log('Update 10 applied.');
+})();
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -207,6 +227,12 @@ app.disable('x-powered-by');
 const secretFile = path.join(DATA_DIR, '.secret');
 if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(48).toString('hex'));
 app.use(cookieSession({ name: 'sh_sess', keys: [process.env.SESSION_SECRET || fs.readFileSync(secretFile, 'utf8')], maxAge: 1000 * 60 * 60 * 12, sameSite: 'lax', httpOnly: true }));
+// A login removed under Staff logins stops working at once, everywhere on the site (the staff area, private uploads,
+// previews of unpublished pages), rather than carrying on until the browser's cookie runs out.
+app.use((req, res, next) => {
+  if (req.session && req.session.uid && !db.prepare('SELECT 1 FROM users WHERE id = ?').get(req.session.uid)) { delete req.session.uid; delete req.session.name; }
+  next();
+});
 
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(express.json({ limit: '2mb' }));

@@ -35,9 +35,9 @@ function boot() {
   });
 
   // form: object whose values are strings or arrays of strings (for tick boxes)
-  h.request = async (method, url, { form, cookie: ck, ip } = {}) => {
+  h.request = async (method, url, { form, cookie: ck, ip, headers: extra } = {}) => {
     await listen();
-    const headers = { 'x-forwarded-for': ip || `10.0.${Math.floor(++ipCount / 250)}.${ipCount % 250}` };
+    const headers = { 'x-forwarded-for': ip || `10.0.${Math.floor(++ipCount / 250)}.${ipCount % 250}`, ...extra };
     if (ck) headers.cookie = ck;
     let body;
     if (form) {
