@@ -1,0 +1,31 @@
+/* Vacancy alerts: sign up form, questions page and the band on the Rooms page */
+.va-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.va-group legend { padding: 0; font-family: var(--font-h); font-weight: 600; font-size: .88rem; color: var(--navy); margin-bottom: 10px; }
+.va-group legend em, .va-check em { color: var(--pink); font-style: normal; }
+.va-opts { display: flex; flex-wrap: wrap; gap: 10px; }
+.va-opt { position: relative; cursor: pointer; }
+.va-opt input { position: absolute; opacity: 0; width: 100%; height: 100%; inset: 0; margin: 0; cursor: pointer; }
+.va-opt span { display: inline-flex; align-items: center; gap: 8px; padding: 11px 16px; border: 1.5px solid var(--line); border-radius: 0 12px 0 12px; background: var(--cream); color: var(--navy); font-family: var(--font-h); font-weight: 500; font-size: .92rem; transition: background .25s, color .25s, border-color .25s; }
+.va-opt span::before { content: ''; width: 16px; height: 16px; flex: none; border: 2px solid currentColor; border-radius: 4px; opacity: .45; }
+.va-opt input[type=radio] + span::before { border-radius: 50%; }
+.va-opt input:checked + span { background: var(--navy); border-color: var(--navy); color: #fff; }
+.va-opt input:checked + span::before { opacity: 1; background: var(--pink); border-color: #fff; }
+.va-opt input:focus-visible + span { outline: 3px solid var(--pink); outline-offset: 2px; }
+.va-hint, .va-small { font-size: .82rem; color: var(--muted); margin: 10px 0 0; }
+.va-check { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 0 14px 0 14px; background: var(--cream); cursor: pointer; font-size: .95rem; line-height: 1.5; }
+.va-check input { width: 20px; height: 20px; flex: none; margin: 2px 0 0; accent-color: var(--pink); }
+.va-check a { color: var(--navy); font-weight: 600; }
+.va-errors { margin: 4px 0 0; padding-left: 18px; font-size: .95rem; }
+.va-form .field textarea { min-height: 78px; }
+.va-sub h3 { margin: 14px 0 4px; }
+.va-sub p { margin: 0; }
+.va-next { margin: 26px auto 6px; padding: 26px; max-width: 620px; background: var(--cream); border-radius: var(--shape-lg); }
+.va-next h2 { font-size: 1.4rem; margin: 0 0 8px; }
+.va-next p { margin: 0 0 18px; }
+.va-manage h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
+.va-manage form { margin: 22px 0 14px; }
+.va-band { display: grid; grid-template-columns: 1fr auto; gap: 26px; align-items: center; background: var(--cream); border-radius: var(--shape-lg); padding: clamp(26px, 4vw, 46px); border-left: 6px solid var(--pink); }
+.va-band h2 { margin: 6px 0 8px; font-size: clamp(1.4rem, 2.4vw, 1.9rem); }
+.va-band p { margin: 0; color: var(--muted); max-width: 640px; }
+@media (max-width: 1024px) { .va-band { grid-template-columns: 1fr; } }
+@media (max-width: 680px) { .va-opt span { padding: 10px 13px; font-size: .88rem; } .va-band .btn, .va-next .btn, .va-form .btn { width: 100%; justify-content: center; } }

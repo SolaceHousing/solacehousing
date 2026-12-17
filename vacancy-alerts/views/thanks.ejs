@@ -1,0 +1,27 @@
+<%- include('../../views/partials/header') %>
+<section class="section" style="padding-top:60px">
+  <div class="wrap" style="max-width:900px">
+    <div class="form-card center" data-reveal>
+      <div class="success" style="padding-bottom:10px"><div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+        <h1 style="font-size:clamp(1.9rem,4vw,2.8rem)">You are on the list</h1>
+        <p class="lead" style="margin:0 auto 14px"><%- cms('alerts.thanks') %></p>
+        <p class="muted" style="margin:0">Looking for: <b><%= alert.areas.length ? alert.areas.join(', ') : 'Any area' %></b> · <b><%= alert.types.length ? alert.types.join(', ') : 'Any room type' %></b></p>
+        <% if (alert.email) { %><p class="muted" style="margin:6px 0 0">We will email <b><%= alert.email %></b>.</p><% } %>
+      </div>
+      <div class="va-next">
+        <h2>One more step puts you ahead</h2>
+        <p>Answer a few quick questions and send them to our team on WhatsApp now. Then we already know about you when a room comes up.</p>
+        <a class="btn wa" href="/apply?a=<%= alert.token %>"><svg><use href="#i-whatsapp"/></svg>Answer the questions and message us</a>
+      </div>
+    </div>
+  </div>
+</section>
+<% if (rooms.length) { %>
+<section class="section bg-cream">
+  <div class="wrap">
+    <div class="sec-head"><div data-reveal><span class="eyebrow">Available right now</span><h2 style="margin:0"><%= rooms.length === 1 ? '1 room matches' : rooms.length + ' rooms match' %> what you asked for</h2></div></div>
+    <div class="grid g3"><% rooms.forEach(function(room, i){ %><%- include('../../views/partials/room-card', { room, i, src: 'alert' }) %><% }) %></div>
+  </div>
+</section>
+<% } %>
+<%- include('../../views/partials/footer') %>

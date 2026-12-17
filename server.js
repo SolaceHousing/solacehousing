@@ -150,6 +150,33 @@
     fs.appendFileSync(css, '\n/* Policies: "Download PDF" label on document cards */\n.doc .dl.txt { width: auto; padding: 0 14px; gap: 8px; display: inline-flex; align-items: center; font-family: var(--font-h); font-weight: 600; font-size: .82rem; white-space: nowrap; }\n.doc .dl.txt svg { width: 16px; height: 16px; }\n@media (max-width: 480px) { .doc.policy { flex-wrap: wrap; } .doc.policy > div { flex: 1 1 calc(100% - 72px); min-width: 0; } .doc.policy .dl.txt { margin-left: 72px; height: 38px; } }\n');
   }
 })();
+// Update 9: vacancy alerts. The feature itself lives in real files under vacancy-alerts/ (see vacancy-alerts/index.js).
+// This block only adds the links to it on the existing pages, which are unpacked from the bundle above.
+(() => {
+  const fs = require('fs'), path = require('path');
+  const swap = (file, from, to) => {
+    const fp = path.join(__dirname, file);
+    if (!fs.existsSync(fp)) return;
+    const s = fs.readFileSync(fp, 'utf8');
+    if (s.includes(from)) fs.writeFileSync(fp, s.split(from).join(to)); else console.warn('Update 9 skipped a changed file: ' + file);
+  };
+  const before = (file, anchor, add) => swap(file, anchor, add + anchor);
+  const after = (file, anchor, add) => swap(file, anchor, anchor + add);
+  const areaLink = `/alerts?area=<%= encodeURIComponent(room.area || '') %>`;
+  // Every page: stylesheet and a footer link
+  after('views/partials/header.ejs', '<link rel="stylesheet" href="/css/site.css?v=9">', '\n<link rel="stylesheet" href="/vacancy-alerts/alerts.css?v=1">');
+  after('views/partials/footer.ejs', '<li><a href="/rooms">Rooms available</a></li>', '<li><a href="/alerts">Vacancy alerts</a></li>');
+  // Rooms page: button at the top, button on the "No vacancies" message, and a band under the room list
+  after('views/rooms.ejs', `<a class="btn white" href="/referrals">Make a referral</a>`, `<a class="btn white" href="/alerts">Get vacancy alerts</a>`);
+  before('views/rooms.ejs', '<a class="btn wa" href="/wa?page=rooms-empty"', '<a class="btn" href="/alerts">Tell me when a room comes up</a>');
+  before('views/rooms.ejs', `<section class="section bg-cream">\n  <div class="wrap">\n    <h2 class="center" data-reveal style="margin-bottom:46px"><%- cms('rooms.how.title') %>`, `<% if (rooms.length) { %><%- include('../vacancy-alerts/views/cta') %><% } %>\n`);
+  // Room page: a way to hear about the next room, including once this one has gone
+  before('views/room.ejs', '<small>Referral agency? <a href="/referrals" style="color:#fff">Make a referral →</a></small>', `<small>Not the right room? <a href="${areaLink}" style="color:#fff">Tell me when another comes up →</a></small>`);
+  swap('views/room.ejs', 'This room has now been allocated. Ask us about similar rooms.', `This room has now been allocated. <a href="${areaLink}" style="color:#fff">Tell me when a similar room comes up →</a>`);
+  // Home page: under the rooms
+  after('views/home.ejs', `<div class="notice info"><svg><use href="#i-bed"/></svg><div><p><%- cms('rooms.empty') %></p></div></div><% } %>`, `\n    <p class="center" style="margin:34px 0 0" data-reveal><a class="link-arrow" href="/alerts">Tell me when a room comes up <svg><use href="#i-arrow"/></svg></a></p>`);
+  console.log('Update 9 applied.');
+})();
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -161,6 +188,8 @@ const { db, Items, Settings, Content, DATA_DIR, UPLOAD_DIR } = require('./src/db
 const { DEFAULTS, FIELD_INDEX } = require('./src/content');
 const U = require('./src/util');
 const mail = require('./src/mail');
+const VA = require('./vacancy-alerts');
+VA.register(); // adds the vacancy alert settings and page text; must come before the seed step below
 require('./src/placeholders')(path.join(__dirname, 'public', 'img', 'placeholders'));
 require('./src/seed')();
 
@@ -182,6 +211,7 @@ app.use('/uploads/private', (req, res, next) => (req.session && req.session.uid 
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d', index: false }));
 // redirect: false so /policies reaches its page route instead of redirecting to the public/policies folder
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1d', redirect: false }));
+app.use('/vacancy-alerts', express.static(path.join(__dirname, 'vacancy-alerts', 'public'), { maxAge: '1d', index: false }));
 app.use((req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); res.set('Referrer-Policy', 'strict-origin-when-cross-origin'); next(); });
 
 // ---------- Private uploads from public forms ----------
@@ -449,9 +479,12 @@ app.get('/documents', (req, res) => render(res, 'documents', { meta: { title: 'D
 app.get('/privacy', (req, res) => render(res, 'privacy', { meta: { title: 'Privacy policy' } }));
 app.get('/policies', (req, res) => render(res, 'policies', { meta: { title: 'Our Policies' } }));
 
+// Vacancy alerts: sign up, stop and keep links, and the questions people answer before they WhatsApp
+VA.mount(app, { guard, clean });
+
 app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nDisallow: /admin\nSitemap: ${baseUrl(req)}/sitemap.xml`));
 app.get('/sitemap.xml', (req, res) => {
-  const pages = ['/', '/about', '/services', '/rooms', '/referrals', '/working-together', '/repairs', '/events', '/stories', '/news', '/charter-of-rights', '/complaints', '/contact', '/policies'];
+  const pages = ['/', '/about', '/services', '/rooms', '/alerts', '/referrals', '/working-together', '/repairs', '/events', '/stories', '/news', '/charter-of-rights', '/complaints', '/contact', '/policies'];
   const dyn = [...visibleRooms().map((r) => `/rooms/${r.slug}`), ...Items.list('events').map((e) => `/events/${e.slug}`), ...storiesPublic().map((s) => `/stories/${s.slug}`), ...Items.list('news').map((n) => `/news/${n.slug}`)];
   res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...pages, ...dyn].map((p) => `<url><loc>${baseUrl(req)}${p}</loc></url>`).join('')}</urlset>`);
 });
@@ -463,5 +496,8 @@ app.use((req, res) => res.status(404).render('404', { meta: { title: 'Page not f
 app.use((err, req, res, next) => { console.error(err); res.status(500).send('Something went wrong. Please try again.'); });
 
 const PORT = process.env.PORT || 3000;
-if (require.main === module || process.env.SOLACE_LOADER) app.listen(PORT, () => console.log(`Solace Housing running on http://localhost:${PORT}`));
+if (require.main === module || process.env.SOLACE_LOADER) {
+  app.listen(PORT, () => console.log(`Solace Housing running on http://localhost:${PORT}`));
+  VA.start(); // once a minute: email people about new vacancies, send reminders, clear out old sign ups
+}
 module.exports = app;

@@ -91,6 +91,7 @@ async function welcome(alert, { now = new Date(), base = store.baseUrl() } = {})
   store.trackRooms({ now });
   const rooms = store.openRooms().filter((r) => store.matches(alert, r));
   for (const r of rooms) store.markSent(alert.id, r.id, 'seen', { now });
+  if (!base) return rooms; // without the site's own address the links would be useless (and a visitor's word for it is not trusted)
   if (alert.email) await mail.send({ to: alert.email, ...confirmEmail(alert, rooms, base) });
   const inbox = officeInbox();
   if (inbox) await mail.send({ to: inbox, ...officeNote(alert, rooms, base), replyTo: alert.email || undefined });
