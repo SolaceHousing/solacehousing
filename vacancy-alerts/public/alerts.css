@@ -16,6 +16,7 @@
 .va-check input { width: 20px; height: 20px; flex: none; margin: 2px 0 0; accent-color: var(--pink); }
 .va-check a { color: var(--navy); font-weight: 600; }
 .va-errors { margin: 4px 0 0; padding-left: 18px; font-size: .95rem; }
+.va-form > * { min-width: 0; } /* lets every row shrink to the card on narrow phones */
 .va-form .field textarea { min-height: 78px; }
 .va-sub h3 { margin: 14px 0 4px; }
 .va-sub p { margin: 0; }
@@ -28,4 +29,4 @@
 .va-band h2 { margin: 6px 0 8px; font-size: clamp(1.4rem, 2.4vw, 1.9rem); }
 .va-band p { margin: 0; color: var(--muted); max-width: 640px; }
 @media (max-width: 1024px) { .va-band { grid-template-columns: 1fr; } }
-@media (max-width: 680px) { .va-opt span { padding: 10px 13px; font-size: .88rem; } .va-band .btn, .va-next .btn, .va-form .btn { width: 100%; justify-content: center; } }
+@media (max-width: 680px) { .va-opt span { padding: 10px 13px; font-size: .88rem; } .va-band .btn, .va-next .btn, .va-form .btn { width: 100%; justify-content: center; white-space: normal; text-align: center; } }

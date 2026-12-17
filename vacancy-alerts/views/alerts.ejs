@@ -4,8 +4,8 @@
   <div class="wrap" style="max-width:900px">
     <div class="notice info" data-reveal><svg><use href="#i-shield"/></svg><div><h4>Who our rooms are for</h4><p><%- cms('alerts.eligibility') %></p></div></div>
     <div class="form-card" id="form" data-reveal>
-      <% if (errors.length) { %><div class="notice danger" role="alert"><svg><use href="#i-alert"/></svg><div><h4>Please check the form</h4><ul class="va-errors"><% errors.forEach(function(e){ %><li><%= e %></li><% }) %></ul></div></div><% } %>
-      <form method="post" action="/alerts#form" class="fgrid va-form">
+      <% if (errors.length) { %><div class="notice danger" role="alert" id="va-errors" tabindex="-1"><svg><use href="#i-alert"/></svg><div><h4>Please check the form</h4><ul class="va-errors"><% errors.forEach(function(e){ %><li><%= e %></li><% }) %></ul></div></div><script>(function(){var e=document.getElementById("va-errors");if(e){e.scrollIntoView({block:"center"});e.focus({preventScroll:true});}})()</script><% } %>
+      <form method="post" action="/alerts" class="fgrid va-form">
         <label class="hp">Leave empty <input name="website" tabindex="-1" autocomplete="off"></label>
         <fieldset class="va-group full"><legend>Who is this for? <em>*</em></legend>
           <div class="va-opts">

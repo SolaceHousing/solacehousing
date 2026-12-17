@@ -214,3 +214,17 @@ test('existing pages link to the sign up page', async () => {
   assert.match((await h.request('GET', '/sitemap.xml')).text, /\/alerts<\/loc>/);
   assert.equal((await h.request('GET', '/vacancy-alerts/alerts.css')).status, 200);
 });
+
+// A "#form" on the form's address would be carried over by the browser onto the WhatsApp link it is sent to next
+test('the forms post to a plain address and jump to the messages when something is missing', async () => {
+  const signUp = await h.request('GET', '/alerts');
+  assert.ok(signUp.text.includes('<form method="post" action="/alerts" '));
+  const apply = await h.request('GET', '/apply');
+  assert.ok(apply.text.includes('<form method="post" action="/apply" '));
+  const bad = await h.request('POST', '/apply', { form: answers({ q3: '' }) });
+  assert.equal(bad.status, 422);
+  assert.ok(bad.text.includes('id="va-errors"'));
+  const bad2 = await h.request('POST', '/alerts', { form: signUpForm({ name: '' }) });
+  assert.equal(bad2.status, 422);
+  assert.ok(bad2.text.includes('id="va-errors"'));
+});
