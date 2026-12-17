@@ -220,6 +220,6 @@ function baseUrl() {
 module.exports = {
   BENEFITS, OPEN, GRACE_MIN, REOPEN_HOURS, REMIND_DAYS,
   normPhone, areaOptions, typeOptions, save, get, byToken, list, remove, renew, setApplied,
-  matches, openRooms, trackRooms, readyRooms, pending, markSent, contactQueue,
+  matches, openRooms, trackRooms, openSince, readyRooms, pending, markSent, contactQueue,
   daysEmpty, demandByArea, stats, waiting, dueReminders, markReminded, purgeExpired, seenUrl, baseUrl,
 };
