@@ -201,6 +201,30 @@
     "let from = null; try { from = new URL(origin).host; } catch (e) { /* not a web address, so not this website */ }\n    if (origin && from !== req.get('host')) return res.status(403).send('Forbidden');");
   console.log('Update 10 applied.');
 })();
+// Update 11: a menu link can open in a new tab. Used by the Residents' Guide PDF in the Tenants menu (see NAV below),
+// so a tenant who opens the guide does not lose their place on the site. Covers the desktop menu and the phone menu.
+(() => {
+  const fs = require('fs'), path = require('path');
+  const swap = (file, from, to) => {
+    const fp = path.join(__dirname, file);
+    if (!fs.existsSync(fp)) return;
+    const s = fs.readFileSync(fp, 'utf8');
+    if (s.includes(from)) fs.writeFileSync(fp, s.split(from).join(to)); else console.warn('Update 11 skipped a changed file: ' + file);
+  };
+  const newTab = `<%- c.newTab ? ' target="_blank" rel="noopener"' : '' %>`;
+  swap('views/partials/header.ejs', `<a href="<%= c.href %>"><%= c.label %></a>`, `<a href="<%= c.href %>"${newTab}><%= c.label %></a>`);
+  swap('views/partials/header.ejs', `<a href="<%= c.href %>" style="--i:<%= mi++ %>"><%= c.label %></a>`, `<a href="<%= c.href %>"${newTab} style="--i:<%= mi++ %>"><%= c.label %></a>`);
+  // Phone menu: when the menu is taller than the screen, the WhatsApp button at the bottom was squashed flat with its
+  // words hidden. One more link makes the menu taller than more phones, so the button now always keeps its full height.
+  // It also takes the size and spacing of the site's other buttons: it had the menu links' large text, which ran off
+  // the edge of the button on narrow phones.
+  const css = path.join(__dirname, 'public/css/site.css');
+  if (fs.existsSync(css) && !fs.readFileSync(css, 'utf8').includes('.mnav .btn { flex: none;')) {
+    fs.appendFileSync(css, '\n/* Phone menu: the WhatsApp button keeps its full height and looks like the other buttons on the site */\n.mnav .btn { flex: none; display: flex; padding: 15px 26px; font-size: .98rem; }\n');
+  }
+  swap('views/partials/header.ejs', '/css/site.css?v=9"', '/css/site.css?v=10"'); // so browsers fetch the changed stylesheet
+  console.log('Update 11 applied.');
+})();
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
@@ -272,7 +296,9 @@ const NAV = [
   { label: 'Community', children: [
     { href: '/events', label: 'Events calendar' }, { href: '/stories', label: "Tenants' stories" }, { href: '/working-together', label: 'Working together' }, { href: '/news', label: 'News & newsletter' } ] },
   { label: 'Tenants', children: [
-    { href: '/repairs', label: 'Report a repair or damp' }, { href: '/charter-of-rights', label: 'Charter of Rights' }, { href: '/complaints', label: 'Complaints' }, { href: '/events', label: 'Book an activity' } ] },
+    { href: '/repairs', label: 'Report a repair or damp' }, { href: '/charter-of-rights', label: 'Charter of Rights' }, { href: '/complaints', label: 'Complaints' }, { href: '/events', label: 'Book an activity' },
+    // A PDF kept in public/tenants. To update the guide, replace that file and keep its name. newTab opens the link in a new tab.
+    { href: '/tenants/residents-guide.pdf', label: "Residents' Guide", newTab: true } ] },
   { href: '/contact', label: 'Contact' },
 ];
 
